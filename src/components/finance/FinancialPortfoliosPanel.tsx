@@ -103,7 +103,7 @@ function TreasuryWorkspace(){
  const ledgerBalance=loading?'Loading…':error?'Unavailable':accountId?
    (selectedAccount?.initialized&&Number.isSafeInteger(selectedAccount.balanceUGX)&&selectedAccount.reconciliationReference?money(selectedAccount.balanceUGX):'Opening reconciliation required'):
    money(positionBalance);
- const bankDirectory=<section className={surface+' space-y-4 '+(bankTab==='Unified Ledger'?'order-last self-start':'')}><h3 className="font-semibold">Bank Accounts</h3><p className="text-sm text-zinc-500">{bankTab==='Reconciliations'?'Review opening reconciliation evidence for registered accounts.':'Open a registered account to inspect its ledger or reconcile its opening balance.'}</p><div className={bankTab==='Unified Ledger'?'grid gap-3':'grid gap-3 sm:grid-cols-2'}>{bankAccounts.map(bank=>{const a=treasury.accounts.find(a=>a.accountId===bank.id);return <button key={bank.id} onClick={()=>setAccountId(bank.id)} className="min-w-0 rounded-xl border border-zinc-200 p-4 text-left hover:border-emerald-600"><p className="font-semibold">{bank.name}</p><p className="mt-1 break-words text-xs text-zinc-500">{bank.bankInstitution} · {bank.bankAccountReference?'•••• '+(bank.bankAccountReference.length>4?bank.bankAccountReference.slice(-4):''):'Reference unavailable'} · {bank.status}</p><p className="mt-3 font-semibold">{a?.initialized&&Number.isSafeInteger(a.balanceUGX)&&a.reconciliationReference?money(a.balanceUGX):'Opening reconciliation required'}</p>
+ const bankDirectory=<section className={surface+' space-y-4 '+(bankTab==='Unified Ledger'?'order-last self-start':'')}><h3 className="font-semibold">Bank Accounts</h3><div className={bankTab==='Unified Ledger'?'grid gap-3':'grid gap-3 sm:grid-cols-2'}>{bankAccounts.map(bank=>{const a=treasury.accounts.find(a=>a.accountId===bank.id);return <button key={bank.id} onClick={()=>setAccountId(bank.id)} className="min-w-0 rounded-xl border border-zinc-200 p-4 text-left hover:border-emerald-600"><p className="font-semibold">{bank.name}</p><p className="mt-1 break-words text-xs text-zinc-500">{bank.bankInstitution} · {bank.bankAccountReference?'•••• '+(bank.bankAccountReference.length>4?bank.bankAccountReference.slice(-4):''):'Reference unavailable'} · {bank.status}</p><p className="mt-3 font-semibold">{a?.initialized&&Number.isSafeInteger(a.balanceUGX)&&a.reconciliationReference?money(a.balanceUGX):'Opening reconciliation required'}</p>
      {bankTab==='Reconciliations'&&a?.reconciliationReference&&<p className="break-words text-xs text-zinc-600">Opening evidence: {a.reconciliationReference}</p>}<p className="mt-2 text-xs text-emerald-800">Open account and ledger</p></button>;})}{treasury.accounts.filter(a=>a.accountId==='management_bank').map(a=><button key={a.id} onClick={()=>setAccountId(a.accountId)} className="rounded-xl border border-zinc-200 p-4 text-left"><p className="font-semibold">{a.name}</p><p className="text-xs text-zinc-500">Legacy Management Bank reserve</p><p className="mt-3 font-semibold">{a.initialized?money(a.balanceUGX):'Opening reconciliation required'}</p></button>)}</div>{!bankAccounts.length&&<p className="text-sm text-zinc-500">No individual bank accounts registered.</p>}{canRegister&&bankTab==='Account Management'&&<details open><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Register bank account</summary><TreasuryRegistration bank tenantId={tenantId} actorId={profile!.uid} onChanged={changed}/></details>}</section>;
  const TitleIcon=icons[workspace as keyof typeof icons]||Coins;
  return <section className="@container min-w-0 space-y-5 text-zinc-900" aria-label="Global Treasury">
@@ -114,7 +114,6 @@ function TreasuryWorkspace(){
   <header className="flex flex-wrap items-start justify-between gap-3">
    <div className="flex min-w-0 items-start gap-3"><span className="rounded-xl bg-emerald-100 p-3 text-emerald-800"><TitleIcon size={26}/></span><div className="min-w-0">
     <h2 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">{heading}</h2>
-    <p className="mt-1 text-sm text-zinc-600">{workspace?(current?.context||'Account balances, reconciliations and posted financial movements.'):'Consolidated financial position across branches and portfolios.'}</p>
    </div></div>
    <div className="flex flex-wrap items-end gap-2">
     {!workspace&&<label className="text-xs font-medium"><CalendarDays size={14} className="mr-1 inline"/>Activity date<input type="date" value={activityDate} onChange={e=>setActivityDate(e.target.value)} className={treasuryField}/></label>}
@@ -154,20 +153,19 @@ function TreasuryWorkspace(){
     <section className={surface}>
      <h3 className="text-lg font-bold">Recent Financial Activity</h3>
      {ledgerError&&<p role="alert" className="mt-2 text-sm text-amber-900">Some ledger histories could not be verified. {ledgerError}</p>}
-     <div tabIndex={0} aria-label="Scrollable recent activity" className="mt-3 overflow-x-auto">
-      <table className="w-full min-w-[590px] text-left text-sm text-zinc-900"><thead className="bg-zinc-100"><tr>{['Date & time','Portfolio','Transaction','Branch','Amount'].map(h=><th key={h} scope="col" className="whitespace-nowrap p-2 last:text-right">{h}</th>)}</tr></thead>
+     <div className="mt-3 min-w-0">
+      <table className="finance-stack-table w-full text-left text-sm text-zinc-900"><thead className="bg-zinc-100"><tr>{['Date & time','Portfolio','Transaction','Branch','Amount'].map(h=><th key={h} scope="col" className="whitespace-nowrap p-2 last:text-right">{h}</th>)}</tr></thead>
        <tbody>{!ledgerPending&&recent.map(e=><tr key={e.accountId+':'+e.id} className="border-b border-zinc-100">
-        <td className="whitespace-nowrap p-2">{treasuryDateTime(e.businessDate,e.occurredAt)}</td>
-        <td className="p-2">{e.accountName}</td><td className="p-2">{e.workspaceId?<button className="text-left font-medium text-emerald-800 underline" onClick={()=>{open(e.workspaceId);setEntryId(e.id);if(e.workspaceId==='bank')setAccountId(e.accountId||'')}}>{e.description}</button>:e.description}</td>
-        <td className="p-2">{branches.find(b=>b.id===e.branchId)?.name||e.branchId||'Unattributed'}</td>
-        <td className={`whitespace-nowrap p-2 text-right font-semibold tabular-nums ${e.direction==='inflow'?'text-emerald-800':'text-rose-800'}`}>{e.direction==='inflow'?'+':'−'} {money(e.amountUGX)}</td>
+        <td data-label="Date and time" className="whitespace-nowrap p-2">{treasuryDateTime(e.businessDate,e.occurredAt)}</td>
+        <td data-label="Portfolio" className="p-2">{e.accountName}</td><td data-label="Transaction" className="p-2">{e.workspaceId?<button className="text-left font-medium text-emerald-800 underline" onClick={()=>{open(e.workspaceId);setEntryId(e.id);if(e.workspaceId==='bank')setAccountId(e.accountId||'')}}>{e.description}</button>:e.description}</td>
+        <td data-label="Branch" className="p-2">{branches.find(b=>b.id===e.branchId)?.name||e.branchId||'Unattributed'}</td>
+        <td data-label="Amount" className={`whitespace-nowrap p-2 text-right font-semibold tabular-nums ${e.direction==='inflow'?'text-emerald-800':'text-rose-800'}`}>{e.direction==='inflow'?'+':'−'} {money(e.amountUGX)}</td>
        </tr>)}</tbody>
       </table>
      </div>
      {(ledgerPending||!recent.length)&&<p className="mt-3 text-sm text-zinc-600">{error?'Activity unavailable':ledgerPending?'Loading ledger movements…':'No verified movements for this selection.'}</p>}
     </section>
     <section className={surface}><h3 className="text-lg font-bold">Reconciliation Status</h3>
-     <p className="mt-1 text-sm text-zinc-600">Seven default portfolios</p>
      <dl className="mt-3 divide-y divide-zinc-100">{['Verified','Reconciliation required','Unavailable','Non-cash receivables'].map((status,i)=><div key={status} className="flex items-center justify-between gap-2 py-3 text-sm"><dt className="flex items-center gap-2"><span className={`size-2.5 rounded-full ${['bg-emerald-600','bg-amber-500','bg-zinc-400','bg-sky-600'][i]}`}/>{status}</dt><dd className="font-bold">{loading?'…':statuses.filter(s=>s===status||(status==='Unavailable'&&s==='Balance unavailable')).length}</dd></div>)}</dl>
     </section>
    </div>

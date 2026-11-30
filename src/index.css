@@ -80,3 +80,31 @@
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
 }
+
+/* Finance ledgers become labelled record cards before their columns need sideways scrolling. */
+@media (max-width: 2399px) {
+  .finance-management .finance-stack-table { display: block; width: 100%; min-width: 0; }
+  .finance-management .finance-stack-table thead {
+    position: absolute; width: 1px; height: 1px; padding: 0;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
+  .finance-management .finance-stack-table tbody,
+  .finance-management .finance-stack-table tfoot { display: grid; gap: 0.75rem; padding: 0.75rem; }
+  .finance-management .finance-stack-table tr {
+    display: grid; min-width: 0; gap: 0.4rem; padding: 0.875rem;
+    border: 1px solid #e4e4e7; border-radius: 0.875rem; background: white;
+  }
+  .finance-management .finance-stack-table td {
+    display: block; min-width: 0; max-width: none;
+    padding: 0.25rem 0; text-align: left; white-space: normal; overflow-wrap: anywhere;
+  }
+  .finance-management .finance-stack-table td::before {
+    content: attr(data-label); display: block; margin-bottom: 0.125rem;
+    color: #52525b; font-size: 0.75rem;
+    font-weight: 700; line-height: 1.3;
+  }
+  .finance-management .finance-stack-table td[colspan] { display: block; overflow-wrap: anywhere; }
+  .finance-management .finance-stack-table td[colspan]::before,
+  .finance-management .finance-stack-table td[data-label=""]::before { display: none; }
+  .finance-management .finance-stack-table td > button { text-align: left; }
+}

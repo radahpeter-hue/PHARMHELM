@@ -255,7 +255,6 @@ export const CreditLedger: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-black text-zinc-900 tracking-tight">Credit Ledger</h2>
-          <p className="text-sm text-zinc-500">Owed credits (payables) and owing credits (receivables) ledger.</p>
         </div>
         {activeTab === 'payables' && <button
           onClick={handleExport}
@@ -267,7 +266,7 @@ export const CreditLedger: React.FC = () => {
       </div>
 
       {/* Dual Tabs for Payables vs Receivables */}
-      <div className="flex border-b border-zinc-200">
+      <div className="flex flex-wrap border-b border-zinc-200">
         <button
           onClick={() => setActiveTab('payables')}
           className={`px-6 py-3 text-sm font-black border-b-2 transition-all ${
@@ -372,8 +371,8 @@ export const CreditLedger: React.FC = () => {
             <p className="text-zinc-500 font-medium">No credits found for the selected period and filters.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="min-w-0">
+            <table className="finance-stack-table w-full text-left border-collapse">
               <thead>
                 <tr className="bg-zinc-50 border-b border-zinc-200 text-xs font-bold text-zinc-500 uppercase tracking-wider">
                   <th className="px-6 py-4">Date Accrued</th>
@@ -394,8 +393,8 @@ export const CreditLedger: React.FC = () => {
                     return (
                       <React.Fragment key={credit.id}>
                         <tr className="hover:bg-zinc-50/30 transition-all">
-                          <td className="px-6 py-4 text-zinc-500">{dateStr}</td>
-                          <td className="px-6 py-4">
+                          <td data-label="Date accrued" className="px-6 py-4 text-zinc-500">{dateStr}</td>
+                          <td data-label="Invoice ref" className="px-6 py-4">
                             <button
                               onClick={() => setSelectedCredit(credit)}
                               className="font-bold text-[#1A5E38] hover:underline cursor-pointer focus:outline-none"
@@ -403,20 +402,20 @@ export const CreditLedger: React.FC = () => {
                               {credit.invoiceRef}
                             </button>
                           </td>
-                          <td className="px-6 py-4 text-zinc-900">{credit.supplierName}</td>
-                          <td className="px-6 py-4 text-zinc-600">{credit.branchName}</td>
-                          <td className="px-6 py-4 text-right font-mono font-bold text-zinc-400">
+                          <td data-label="Supplier" className="px-6 py-4 text-zinc-900">{credit.supplierName}</td>
+                          <td data-label="Branch" className="px-6 py-4 text-zinc-600">{credit.branchName}</td>
+                          <td data-label="Original (UGX)" className="px-6 py-4 text-right font-mono font-bold text-zinc-400">
                             {credit.originalCreditAmount?.toLocaleString() || 0}
                           </td>
-                          <td className="px-6 py-4 text-right font-mono font-bold">
+                          <td data-label="Remaining (UGX)" className="px-6 py-4 text-right font-mono font-bold">
                             <span className={credit.remainingCreditBalance > 0 ? "text-amber-600" : "text-zinc-400"}>
                               {credit.remainingCreditBalance?.toLocaleString() || 0}
                             </span>
                           </td>
-                          <td className="px-6 py-4 text-center">
+                          <td data-label="Status" className="px-6 py-4 text-center">
                             {getStatusBadge(credit.status)}
                           </td>
-                          <td className="px-6 py-4 text-center">
+                          <td data-label="Action" className="px-6 py-4 text-center">
                             {canPaySuppliers && (credit.status === 'outstanding' || credit.status === 'partial') ? (
                               <button
                                 onClick={() => {
@@ -446,8 +445,8 @@ export const CreditLedger: React.FC = () => {
                                   </p>
                                 </div>
 
-                                <div className="flex items-center gap-3">
-                                  <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <div className="flex flex-wrap items-center gap-2">
                                     <label className="text-xs font-bold text-zinc-500">Amount to process (UGX):</label>
                                     <input
                                       type="number"
@@ -463,7 +462,7 @@ export const CreditLedger: React.FC = () => {
                                           setAmountToProcess(val);
                                         }
                                       }}
-                                      className="border border-zinc-200 bg-white px-3 py-1.5 rounded-xl font-mono text-sm font-bold w-40 outline-none text-zinc-800 focus:border-emerald-500"
+                                      className="min-w-0 w-full sm:w-40 border border-zinc-200 bg-white px-3 py-1.5 rounded-xl font-mono text-sm font-bold outline-none text-zinc-800 focus:border-emerald-500"
                                     />
                                   </div>
                                   <button
@@ -495,7 +494,7 @@ export const CreditLedger: React.FC = () => {
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="flex items-center justify-between px-6 py-4 bg-zinc-50 border-t border-zinc-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 bg-zinc-50 border-t border-zinc-200">
                 <span className="text-xs text-zinc-500 font-medium">
                   Showing page {currentPage} of {totalPages} ({filteredCredits.length} credit items)
                 </span>

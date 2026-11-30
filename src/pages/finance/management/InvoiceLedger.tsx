@@ -188,7 +188,6 @@ export const InvoiceLedger: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-black text-zinc-900 tracking-tight">Invoice Ledger</h2>
-          <p className="text-sm text-zinc-500">All GRN-linked invoices across all branches.</p>
         </div>
         <button
           onClick={handleExport}
@@ -297,8 +296,8 @@ export const InvoiceLedger: React.FC = () => {
             <p className="text-zinc-500 font-medium">No invoices found for the selected period and filters.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="min-w-0">
+            <table className="finance-stack-table w-full text-left border-collapse">
               <thead>
                 <tr className="bg-zinc-50 border-b border-zinc-200 text-xs font-bold text-zinc-500 uppercase tracking-wider">
                   <th className="px-6 py-4">Date</th>
@@ -318,8 +317,8 @@ export const InvoiceLedger: React.FC = () => {
                   }
                   return (
                     <tr key={inv.id} className="hover:bg-zinc-50/30 transition-all">
-                      <td className="px-6 py-4 text-zinc-500">{dateStr}</td>
-                      <td className="px-6 py-4">
+                      <td data-label="Date" className="px-6 py-4 text-zinc-500">{dateStr}</td>
+                      <td data-label="Invoice ref" className="px-6 py-4">
                         <button
                           onClick={() => setSelectedInvoice(inv)}
                           className="font-bold text-[#1A5E38] hover:underline cursor-pointer focus:outline-none"
@@ -327,12 +326,12 @@ export const InvoiceLedger: React.FC = () => {
                           {inv.invoiceRef}
                         </button>
                       </td>
-                      <td className="px-6 py-4 text-zinc-900">{inv.supplierName}</td>
-                      <td className="px-6 py-4 text-zinc-600">{inv.branchName}</td>
-                      <td className="px-6 py-4 text-right font-mono font-bold text-zinc-950">
+                      <td data-label="Supplier" className="px-6 py-4 text-zinc-900">{inv.supplierName}</td>
+                      <td data-label="Branch" className="px-6 py-4 text-zinc-600">{inv.branchName}</td>
+                      <td data-label="Invoice value (UGX)" className="px-6 py-4 text-right font-mono font-bold text-zinc-950">
                         {inv.invoiceValue?.toLocaleString() || 0}
                       </td>
-                      <td className="px-6 py-4 text-center">
+                      <td data-label="Status" className="px-6 py-4 text-center">
                         {getStatusBadge(inv.paymentStatus)}
                       </td>
                     </tr>
@@ -343,7 +342,7 @@ export const InvoiceLedger: React.FC = () => {
 
             {/* Pagination Controls */}
             {totalPages > 1 && (
-              <div className="flex items-center justify-between px-6 py-4 bg-zinc-50 border-t border-zinc-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 bg-zinc-50 border-t border-zinc-200">
                 <span className="text-xs text-zinc-500 font-medium">
                   Showing page {currentPage} of {totalPages} ({filteredInvoices.length} invoices)
                 </span>

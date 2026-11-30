@@ -29,6 +29,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const location = useLocation();
   const routeSegment = location.pathname.split('/').filter(Boolean).pop() || 'app';
   const isSalesRoute = routeSegment === 'sales' || location.pathname.includes('/sales');
+  const isFinanceRoute = routeSegment === 'finance' || location.pathname.includes('/app/finance');
   const pageTitle: Record<string, string> = {
     app: 'Dashboard', sales: 'Sales / POS', inventory: 'Inventory', clients: 'Clients',
     stock: 'Stock In / Out', procurement: 'Procurement', logistics: 'Fleet & Logistics',
@@ -232,7 +233,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         <main className="flex-1 overflow-y-auto relative">
           <div className={cn(
             "min-w-0 w-full",
-            isSalesRoute
+            isSalesRoute || isFinanceRoute
               ? "p-3 sm:p-4 md:px-5 lg:px-6 md:py-4 max-w-none"
               : "p-3 sm:p-5 md:p-8 max-w-7xl mx-auto"
           )}>

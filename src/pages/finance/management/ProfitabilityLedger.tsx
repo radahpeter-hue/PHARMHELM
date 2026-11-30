@@ -68,14 +68,10 @@ export const ProfitabilityLedger: React.FC<{ branchOnly?: boolean }> = ({ branch
             {branchChoices.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
           </select>
         </label>}
-        <p className="text-xs text-zinc-500">{branchOnly
-          ? 'Includes transactions attributable to the selected branch.'
-          : 'Includes all branches, HQ and expenses without a branch allocation.'} Sales use recorded net receipt values.</p>
       </div>
       <div className="bg-zinc-50 border border-zinc-200 p-4 sm:p-6 rounded-3xl flex flex-col gap-4 shadow-sm">
         <div>
           <h4 className="font-extrabold text-zinc-950 text-sm">P&L Reporting Period</h4>
-          <p className="text-xs text-zinc-500">Month is month to date. Monthly, Quarterly and Bi-Annual use full calendar periods. Weeks start on Monday.</p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-xs text-zinc-700">Period
@@ -139,32 +135,32 @@ export const ProfitabilityLedger: React.FC<{ branchOnly?: boolean }> = ({ branch
             {profitabilityStatement(report)
               .filter(row => completeSources || row.sales && !result?.unavailable.includes('Sales'))
               .map(row => <div key={row.label}
-              className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl p-3 text-sm ${row.total ? 'bg-emerald-50 font-extrabold text-zinc-900' : 'bg-zinc-50 text-zinc-700'}`}>
-              <dt>{row.label}</dt>
-              <dd className="text-right font-bold">{ugx(row.amount)}
+              className={`grid min-w-0 grid-cols-1 gap-1 rounded-xl p-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3 ${row.total ? 'bg-emerald-50 font-extrabold text-zinc-900' : 'bg-zinc-50 text-zinc-700'}`}>
+              <dt className="min-w-0 break-words">{row.label}</dt>
+              <dd className="min-w-0 break-words font-bold sm:text-right">{ugx(row.amount)}
                 {row.percentage != null && <span className="ml-2 whitespace-nowrap text-xs text-zinc-600">({row.percentage.toFixed(1)}% margin)</span>}
               </dd>
             </div>)}
           </dl>
           <details className="rounded-xl border border-zinc-200 p-3 text-sm">
             <summary className="cursor-pointer font-bold">Recorded cost and expense evidence</summary>
+            <p className="mt-2 text-zinc-600">Payroll is recognized at the recorded period end. Legacy payroll uses the recorded month end.</p>
             <p className="mt-2 text-zinc-600">Checkout COGS {ugx(report.verifiedCogs)} · Recovered historical COGS {ugx(report.recoveredCogs)}</p>
             <ul className="mt-2 max-h-72 divide-y divide-zinc-100 overflow-y-auto">
-              {report.expenses.map(entry => <li key={entry.key} className="flex flex-wrap justify-between gap-x-3 py-2">
-                <span>{entry.date || 'Date unavailable'} · {entry.description}{entry.reference ? ` · ${entry.reference}` : ''}</span>
-                <span className="font-bold">{ugx(entry.amount)}</span>
+              {report.expenses.map(entry => <li key={entry.key} className="grid min-w-0 gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{entry.date || 'Date unavailable'} · {entry.description}{entry.reference ? ` · ${entry.reference}` : ''}</span>
+                <span className="min-w-0 break-words font-bold">{ugx(entry.amount)}</span>
               </li>)}
             </ul>
             <h4 className="mt-3 font-bold">Sales and returns</h4>
             <ul className="mt-2 max-h-72 divide-y divide-zinc-100 overflow-y-auto">
-              {report.sales.slice(0, 100).map((entry, index) => <li key={index} className="flex flex-wrap justify-between gap-x-3 py-2">
-                <span>{entry.date || 'Date unavailable'} · {entry.adjustment ? 'Return or refund' : 'Sale'} · {entry.reference || 'Receipt reference unavailable'}</span>
-                <span>Net {ugx(entry.net)} · COGS {ugx(entry.cost.amount)}</span>
+              {report.sales.slice(0, 100).map((entry, index) => <li key={index} className="grid min-w-0 gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{entry.date || 'Date unavailable'} · {entry.adjustment ? 'Return or refund' : 'Sale'} · {entry.reference || 'Receipt reference unavailable'}</span>
+                <span className="min-w-0 break-words">Net {ugx(entry.net)} · COGS {ugx(entry.cost.amount)}</span>
               </li>)}
             </ul>
             {report.sales.length > 100 && <p className="mt-2 text-xs text-zinc-500">Showing 100 of {report.sales.length} sales and returns. Narrow the reporting period to review more receipts.</p>}
           </details>
-          <p className="text-xs text-zinc-500">Payroll is recognized at the recorded period end. Legacy payroll uses the recorded month end.</p>
         </>}
       </div>
     </div>

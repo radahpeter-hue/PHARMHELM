@@ -119,7 +119,6 @@ const Finance: React.FC = () => {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-zinc-900">Financial Operations</h1>
-          <p className="text-zinc-500">Manage branch reconciliations, expenses, and management-level oversight.</p>
         </div>
         {canUseBranchFinance && canUseManagementFinance && (
           <div className="flex bg-zinc-100 p-1 rounded-xl border border-zinc-200">
@@ -2193,20 +2192,20 @@ const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ sett
   ].filter(t => !t.hidden);
 
   return (
-    <div className="space-y-6">
+    <div className="finance-management min-w-0 space-y-5">
       <div className="flex flex-wrap border-b border-zinc-200">
         {tabs.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveSubTab(tab.id as any)}
             className={cn(
-              "flex items-center gap-2 px-3 py-3 text-sm font-medium transition-all border-b-2",
+              "flex min-w-0 items-center gap-2 px-3 py-3 text-left text-sm font-medium transition-all border-b-2",
               activeSubTab === tab.id 
                 ? "border-emerald-500 text-emerald-600" 
                 : "border-transparent text-zinc-500 hover:text-zinc-700 hover:border-zinc-300"
             )}
           >
-            <tab.icon size={18} />
+            <tab.icon size={18} className="shrink-0" />
             {tab.label}
           </button>
         ))}
@@ -2832,8 +2831,8 @@ const PettyCashManagement: React.FC = () => {
             <Wallet size={80} />
           </div>
           <p className="text-xs font-bold opacity-60 uppercase tracking-widest mb-1">Petty Cash Balance</p>
-          <h3 className="text-3xl font-black">{balanceText}</h3>
-          <div className="flex gap-2 mt-4">
+          <h3 className="break-words text-3xl font-black">{balanceText}</h3>
+          <div className="flex flex-wrap gap-2 mt-4">
             <button 
               onClick={() => { setModalType('incoming'); setIsModalOpen(true); }}
               className="flex-1 bg-white/10 hover:bg-white/20 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2"
@@ -2865,13 +2864,13 @@ const PettyCashManagement: React.FC = () => {
               const reqBranchName = req.branch_name || (req.department ? `${req.department} Department` : 'HQ / Corporate');
 
               return (
-                <div key={req.id} className="flex items-center justify-between p-4 bg-zinc-50 rounded-2xl border border-zinc-100">
-                  <div>
+                <div key={req.id} className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 bg-zinc-50 rounded-2xl border border-zinc-100">
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
                     <p className="font-bold text-zinc-900">{reqBranchName}</p>
                     <p className="text-xs text-zinc-500">UGX {reqAmountVal.toLocaleString()} • {reqReasonText}</p>
                     <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-1">Status: {(req.status || '').replace('_', ' ')}</p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {statusLower === 'pending' && hasAnyRole(profile, ['Finance Head', 'owner', 'CEO', 'CEO / MD']) && (
                       <>
                         <button 
@@ -2967,7 +2966,7 @@ const PettyCashManagement: React.FC = () => {
       <div className="bg-white rounded-3xl border border-zinc-200 shadow-sm overflow-hidden">
         <div className="p-6 border-b border-zinc-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <h3 className="font-bold text-zinc-900">Petty Cash Ledger</h3>
-          <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-zinc-200 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 bg-white p-1 rounded-xl border border-zinc-200 text-xs">
             <span className="font-bold text-zinc-400 px-1 uppercase tracking-widest">Date:</span>
             <input 
               type="date" 
@@ -2984,8 +2983,8 @@ const PettyCashManagement: React.FC = () => {
             />
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        <div className="min-w-0">
+          <table className="finance-stack-table w-full text-left border-collapse">
             <thead>
               <tr className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-zinc-100 bg-zinc-50/50">
                 <th className="px-6 py-4">Date</th>
@@ -2998,16 +2997,16 @@ const PettyCashManagement: React.FC = () => {
             <tbody className="divide-y divide-zinc-100">
               {filteredLedger.map((entry) => (
                 <tr key={entry.id} className="hover:bg-zinc-50/50 transition-colors group">
-                  <td className="px-6 py-4">
+                  <td data-label="Date" className="px-6 py-4">
                     <p className="text-sm font-bold text-zinc-900">{new Date(entry.date).toLocaleDateString()}</p>
                     <p className="text-[10px] text-zinc-400">{new Date(entry.created_at).toLocaleTimeString()}</p>
                   </td>
-                  <td className="px-6 py-4">
+                  <td data-label="Reference" className="px-6 py-4">
                     <span className="font-mono text-xs text-zinc-500 bg-zinc-100 px-2 py-1 rounded-md">
                       {entry.reference_number}
                     </span>
                   </td>
-                  <td className="px-6 py-4">
+                  <td data-label="Source / recipient" className="px-6 py-4">
                     <p className="text-sm font-bold text-zinc-700">{entry.source}</p>
                     {entry.branch_id && (
                       <p className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider">
@@ -3015,7 +3014,7 @@ const PettyCashManagement: React.FC = () => {
                       </p>
                     )}
                   </td>
-                  <td className="px-6 py-4">
+                  <td data-label="Type" className="px-6 py-4">
                     <span className={cn(
                       "px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider",
                       entry.type === 'incoming' ? "bg-emerald-50 text-emerald-600" : "bg-amber-50 text-amber-600"
@@ -3023,7 +3022,7 @@ const PettyCashManagement: React.FC = () => {
                       {entry.type}
                     </span>
                   </td>
-                  <td className={cn(
+                  <td data-label="Amount" className={cn(
                     "px-6 py-4 text-right font-black",
                     entry.type === 'incoming' ? "text-emerald-500" : "text-amber-500"
                   )}>
@@ -3534,8 +3533,8 @@ const LegacyCashBankingOversight: React.FC = () => {
                   <span className="font-bold text-zinc-500 uppercase tracking-wider">Physical Cash Journal Entries</span>
                   <span className="px-2 py-0.5 bg-amber-50 text-amber-600 rounded font-bold text-[10px] uppercase">Cash Counter Transactions Only</span>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                <div className="min-w-0">
+                  <table className="finance-stack-table w-full text-left border-collapse">
                     <thead>
                       <tr className="text-[10px] font-black text-zinc-400 uppercase tracking-wider border-b border-zinc-100 pb-3">
                         <th className="pb-3">Reference & Date</th>
@@ -3549,13 +3548,13 @@ const LegacyCashBankingOversight: React.FC = () => {
                         .filter(log => log.source_channel === 'Cash Counter' || !log.source_channel || log.source_channel === 'Cash')
                         .map((log) => (
                           <tr key={log.id} className="text-xs hover:bg-zinc-50/50 transition-colors">
-                            <td className="py-3">
+                            <td data-label="Reference and date" className="py-3">
                               <p className="font-bold text-zinc-900">{log.reference}</p>
                               <p className="text-[10px] text-zinc-400 font-mono">{log.date ? new Date(log.date).toLocaleDateString() : 'Today'}</p>
                             </td>
-                            <td className="py-3 text-zinc-650 font-medium">{log.recipient || 'Main Vault / Register'}</td>
-                            <td className="py-3 text-right font-bold text-zinc-900">UGX {(log.amount || 0).toLocaleString()}</td>
-                            <td className="py-3 text-right">
+                            <td data-label="Cash point / payee" className="py-3 text-zinc-650 font-medium">{log.recipient || 'Main Vault / Register'}</td>
+                            <td data-label="Amount" className="py-3 text-right font-bold text-zinc-900">UGX {(log.amount || 0).toLocaleString()}</td>
+                            <td data-label="Type" className="py-3 text-right">
                               <span className={cn(
                                 "px-2 py-0.5 rounded text-[10px] font-bold uppercase",
                                 log.type === 'deposit' ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
@@ -3580,8 +3579,8 @@ const LegacyCashBankingOversight: React.FC = () => {
                   <span className="font-bold text-zinc-500 uppercase tracking-wider">Bank Wire & Digital Books Positions</span>
                   <span className="px-2 py-0.5 bg-zinc-100 text-zinc-700 rounded font-bold text-[10px] uppercase">EFT, MM & Wire Settlements</span>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                <div className="min-w-0">
+                  <table className="finance-stack-table w-full text-left border-collapse">
                     <thead>
                       <tr className="text-[10px] font-black text-zinc-400 uppercase tracking-wider border-b border-zinc-100 pb-3">
                         <th className="pb-3">Reference & Date</th>
@@ -3595,13 +3594,13 @@ const LegacyCashBankingOversight: React.FC = () => {
                         .filter(log => log.source_channel && log.source_channel !== 'Cash Counter' && log.source_channel !== 'Cash')
                         .map((log) => (
                           <tr key={log.id} className="text-xs hover:bg-zinc-50/50 transition-colors">
-                            <td className="py-3">
+                            <td data-label="Reference and date" className="py-3">
                               <p className="font-bold text-zinc-900">{log.reference}</p>
                               <p className="text-[10px] text-zinc-400 font-mono">{log.date ? new Date(log.date).toLocaleDateString() : 'Today'}</p>
                             </td>
-                            <td className="py-3 text-zinc-650 font-medium">{log.source_channel} ({log.recipient || 'Main Bank Account'})</td>
-                            <td className="py-3 text-right font-bold text-zinc-900">UGX {(log.amount || 0).toLocaleString()}</td>
-                            <td className="py-3 text-right">
+                            <td data-label="Settlement route" className="py-3 text-zinc-650 font-medium">{log.source_channel} ({log.recipient || 'Main Bank Account'})</td>
+                            <td data-label="Amount" className="py-3 text-right font-bold text-zinc-900">UGX {(log.amount || 0).toLocaleString()}</td>
+                            <td data-label="Type" className="py-3 text-right">
                               <span className={cn(
                                 "px-2 py-0.5 rounded text-[10px] font-bold uppercase",
                                 log.type === 'deposit' ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
