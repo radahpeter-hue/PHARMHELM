@@ -92,7 +92,7 @@ export function TreasuryLedger({ledgers,branches,bank=false,balance,initialRefer
       <td data-label="Reference" className="px-3 py-2"><button className="min-h-9 text-left font-semibold text-emerald-800 underline underline-offset-2" onClick={()=>setDetail(e)}>{displayReference(e)}</button></td>
       <td data-label="Description" className="px-3 py-2">{e.description}{e.shiftId&&<p className="text-xs text-zinc-600">Shift {e.shiftId}</p>}</td>
       <td data-label="Branch" className="px-3 py-2">{label(e.branchId)}</td>
-      <td data-label="Type" className="px-3 py-2"><span className="whitespace-nowrap rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold">{movementLabel(e)}</span></td>
+      <td data-label="Type" aria-label={movementLabel(e)} className="px-3 py-2"><span className="whitespace-nowrap rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold">{movementLabel(e)}</span></td>
       <td data-label="Inflow (UGX)" className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-800">{e.direction==='inflow'?e.amountUGX.toLocaleString():'—'}</td>
       <td data-label="Outflow (UGX)" className="px-3 py-2 text-right font-semibold tabular-nums text-rose-800">{e.direction==='outflow'?e.amountUGX.toLocaleString():'—'}</td>
       {audit&&<><td data-label="Posting ID" className="break-all px-3 py-2">{e.id}</td><td data-label="Posted by" className="break-all px-3 py-2">{e.actorId}</td></>}
