@@ -88,7 +88,7 @@ export function TreasuryLedger({ledgers,branches,bank=false,balance,initialRefer
      <thead className="bg-zinc-100 text-zinc-700"><tr>{['Date & time',...(bank?['Account']:[]),'Reference','Description','Branch','Type','Inflow (UGX)','Outflow (UGX)',...(audit?['Posting ID','Posted by']:[]),...(showBalance?['Account balance (UGX)']:[])].map((h,i)=><th key={h} scope="col" className={`px-2 py-3 font-semibold ${i>=(bank?6:5)?'text-right':''}`}>{h}</th>)}</tr></thead>
      <tbody>{visible.map(e=><tr key={e.ledgerAccount+':'+e.id} className="border-t border-zinc-100 even:bg-zinc-50">
       <td data-label="Date and time" className="whitespace-nowrap px-3 py-2">{treasuryDateTime(e.businessDate,e.occurredAt)}</td>
-      {bank&&<td data-label="Account" className="px-3 py-2">{e.accountName}</td>}
+      {bank&&<td data-label="Account" aria-label={e.accountName} className="px-3 py-2">{e.accountName}</td>}
       <td data-label="Reference" className="px-3 py-2"><button className="min-h-9 text-left font-semibold text-emerald-800 underline underline-offset-2" onClick={()=>setDetail(e)}>{displayReference(e)}</button></td>
       <td data-label="Description" className="px-3 py-2">{e.description}{e.shiftId&&<p className="text-xs text-zinc-600">Shift {e.shiftId}</p>}</td>
       <td data-label="Branch" className="px-3 py-2">{label(e.branchId)}</td>
@@ -96,7 +96,7 @@ export function TreasuryLedger({ledgers,branches,bank=false,balance,initialRefer
       <td data-label="Inflow (UGX)" className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-800">{e.direction==='inflow'?e.amountUGX.toLocaleString():'—'}</td>
       <td data-label="Outflow (UGX)" className="px-3 py-2 text-right font-semibold tabular-nums text-rose-800">{e.direction==='outflow'?e.amountUGX.toLocaleString():'—'}</td>
       {audit&&<><td data-label="Posting ID" className="break-all px-3 py-2">{e.id}</td><td data-label="Posted by" className="break-all px-3 py-2">{e.actorId}</td></>}
-      {showBalance&&<td data-label="Account balance (UGX)" className="px-3 py-2 text-right font-semibold tabular-nums">{e.runningBalanceUGX?.toLocaleString()??'Unavailable'}</td>}
+      {showBalance&&<td data-label="Account balance (UGX)" aria-label={e.runningBalanceUGX?.toLocaleString()??'Unavailable'} className="px-3 py-2 text-right font-semibold tabular-nums">{e.runningBalanceUGX?.toLocaleString()??'Unavailable'}</td>}
      </tr>)}</tbody>
     </table>
    </div>
