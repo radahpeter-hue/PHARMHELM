@@ -79,13 +79,13 @@ function TreasuryWorkspace(){
  const ledgerComplete=workspaceAccounts.length>0&&workspaceAccounts.every(a=>workspaceLedgers.some(l=>l.account.accountId===a.accountId));
  const heading=accountId?(selectedPortfolio?.name||selectedAccount?.name||accountId):(workspace==='bank'?'Bank Portfolio':current?.name)||customPortfolio?.name||'Global Treasury Overview';
  const open=(id:string)=>{setWorkspace(id);setAccountId('');setCreateOpen(false);setBankTab('Unified Ledger');setEntryId('');};
- const positionText=(id:string,balance:number|null)=>loading?'Loading…':error?'Balance unavailable':id==='credit'?credit.loading?'Loading…':credit.error?'Balance unavailable':'UGX '+credit.data!.totalOutstandingUGX.toLocaleString():id==='welfare'?(welfareEvidence.historicalNet===null?'Balance unavailable':money(welfareEvidence.historicalNet)):money(balance);
+ const positionText=(id:string,balance:number|null)=>loading?'Loading…':error?'Balance unavailable':id==='credit'?credit.loading?'Loading…':credit.error?'Balance unavailable':'UGX '+credit.data!.totalOutstandingUGX.toLocaleString():id==='welfare'?'Reconciliation required':money(balance);
  const positions=model.positions.length?model.positions:DEFAULT_TREASURY_PORTFOLIOS.map(p=>({...p,balanceUGX:null,accounts:[],reason:''}));
  const statusFor=(id:string,balance:number|null)=>{
   if(loading||(id==='credit'&&credit.loading))return 'Loading';
   if(error)return 'Unavailable';
   if(id==='credit')return credit.data?'Non-cash receivables':'Unavailable';
-  if(id==='welfare')return welfareEvidence.historicalNet===null?'Balance unavailable':'Historical ledger estimate';
+  if(id==='welfare')return 'Reconciliation required';
   return balance===null?'Reconciliation required':'Verified';
  };
  const statuses=positions.map(p=>statusFor(p.id,p.balanceUGX));
@@ -117,10 +117,10 @@ function TreasuryWorkspace(){
    </div></div>
    <div className="flex flex-wrap items-end gap-2">
     {!workspace&&<label className="text-xs font-medium"><CalendarDays size={14} className="mr-1 inline"/>Activity date<input type="date" value={activityDate} onChange={e=>setActivityDate(e.target.value)} className={treasuryField}/></label>}
-    {workspace&&workspace!=='petty'&&!accountId&&hasPermission('finance','operate')&&<div key={workspace}><TreasuryTransferAction
+    {workspace&&workspace!=='petty'&&workspace!=='welfare'&&!accountId&&hasPermission('finance','operate')&&<div key={workspace}><TreasuryTransferAction
      tenantId={tenantId} actorId={profile!.uid} allowedBranches={canRegister?null:[...(profile!.assigned_branches||[]),profile!.branch_id||'',profile!.default_branch_id||'']}
      accounts={treasury.accounts} portfolios={items} sourceAccountIds={workspaceAccounts.map(a=>a.accountId)}
-     sourcePortfolioName={current?.name||customPortfolio?.name||heading} bank={bankRoot} loading={loading} unavailable={!!error} supportsTransfers={!['credit','welfare'].includes(workspace)&&customPortfolio?.allowsTransfersOut!==false} onChanged={changed}/></div>}
+     sourcePortfolioName={current?.name||customPortfolio?.name||heading} bank={bankRoot} loading={loading} unavailable={!!error} supportsTransfers={workspace!=='credit'&&customPortfolio?.allowsTransfersOut!==false} onChanged={changed}/></div>}
     <button onClick={changed} aria-label="Refresh treasury" className="flex min-h-11 items-center gap-2 rounded-xl border border-emerald-700 bg-white px-3 text-sm font-semibold text-emerald-800"><RefreshCw size={15}/>Refresh</button>
    </div>
   </header>

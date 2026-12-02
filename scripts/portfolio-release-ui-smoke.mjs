@@ -100,7 +100,7 @@ try{browser=await chromium.launch({headless:true});
   await open(page,'Credit Receivables');await page.getByRole('heading',{name:'Credit Receivables',level:4}).waitFor();await page.getByLabel('Customer or invoice').fill('Fixture');
   await fit(page,width);await page.screenshot({path:path.join(output,`credit-ledger-${width}.png`),fullPage:true});await back(page);
   for(const name of ['Airtel Money','MTN Money','Petty Cash']){await open(page,name);await page.getByRole('heading',{name:name,exact:true}).waitFor();await page.getByRole('heading',{name:'Authoritative account ledger'}).waitFor();await fit(page,width);await back(page);}
-  await open(page,'Staff Welfare Fund');await page.getByRole('heading',{name:'Staff Welfare Fund records'}).waitFor();await page.getByRole('cell',{name:/Fixture welfare allocation/}).waitFor();assert.equal(await page.getByRole('button',{name:'Initiate Transfer',exact:true}).count(),1);await fit(page,width);await back(page);
+  await open(page,'Staff Welfare Fund');await page.getByRole('heading',{name:'Staff Welfare Fund records'}).waitFor();await page.getByRole('cell',{name:/Fixture welfare allocation/}).waitFor();assert.equal(await page.getByRole('button',{name:'Initiate Transfer',exact:true}).count(),0);await fit(page,width);await back(page);
   await open(page,'Equipment Reserve');await page.getByRole('heading',{name:'Equipment Reserve',exact:true}).waitFor();await page.getByRole('heading',{name:'Account controls'}).waitFor();await fit(page,width);await back(page);
   await open(page,'Bank');await page.getByRole('heading',{name:'Unified Ledger',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Unified Ledger',exact:true}).getAttribute('aria-pressed'),'true');
@@ -129,16 +129,21 @@ try{browser=await chromium.launch({headless:true});
   assert.equal(await page.getByRole('button',{name:'Post reconciled EOD',exact:true}).count(),0);
   await page.close();console.log(`Seven portfolios, nested bank accounts, filters, details, welfare and custom ledgers passed at ${width}px`);
  }
- for(const width of [360,1440]){
+ for(const width of [360,390,768,1280,1440]){
   const page=await browser.newPage({viewport:{width,height:960}});
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:')?route.continue():route.abort());
   await page.goto(`http://127.0.0.1:${server.address().port}/?finance`);
   await page.getByRole('button',{name:'Management',exact:true}).click();
-  for(const [tab,title] of [['Cash & Banking','Global Treasury Overview'],['Reconciliation Inbox','EOD Reconciliation Log'],['Credit Ledger','Credit Ledger'],['Cash & Banking','Global Treasury Overview']]){
+  for(const [tab,title] of [['Cash & Banking','Global Treasury Overview'],['Welfare Management','Welfare Management'],['Reconciliation Inbox','EOD Reconciliation Log'],['Credit Ledger','Credit Ledger'],['Cash & Banking','Global Treasury Overview']]){
    await page.getByRole('button',{name:tab,exact:true}).click();
    await page.getByRole('heading',{name:title,exact:true}).waitFor();
    assert.ok(await page.locator('body').evaluate(e=>e.scrollWidth<=innerWidth+1),`Finance navigation overflow at ${width}px`);
+   if(tab==='Welfare Management'){
+    await page.getByRole('cell',{name:/Fixture welfare allocation/}).waitFor();
+    assert.equal(await page.getByRole('button',{name:/Fund|Allocate|Recall|Utiliz|Transfer Out/}).count(),0);
+    await page.screenshot({path:path.join(output,`welfare-management-${width}.png`),fullPage:true});
+   }
   }
   await page.close();console.log(`Adjacent Finance tabs passed at ${width}px`);
  }

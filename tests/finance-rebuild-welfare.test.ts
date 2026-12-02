@@ -15,11 +15,14 @@ test('ordinary employee portal roles do not expose Welfare Admin', () => {
   assert.match(source, /\{isAdmin && \(/);
 });
 
-test('authorised welfare management and secondary HR assignments remain intact', () => {
+test('legacy portal admin roles keep CSR, while welfare administration moves to Finance Management', () => {
   for (const role of ['owner', 'CEO', 'HR Head', 'HR Manager', 'HR Support Personnel', 'admin']) {
     assert.equal(hasAnyRole({ role }, adminRoles), true, role);
   }
   assert.equal(hasAnyRole({ role: 'pharmacist', secondaryRoles: ['HR Head'] }, adminRoles), true);
-  assert.match(source, /case 'admin_welfare':/);
-  assert.match(source, /Staff Welfare Allocations/);
+  assert.doesNotMatch(source, /onClick=\{\(\) => setActiveTab\('admin_welfare'\)\}/);
+  assert.match(source, /setActiveTab\('admin_csr'\)/);
+  const finance = fs.readFileSync('src/pages/Finance.tsx', 'utf8');
+  assert.match(finance, /label: 'Welfare Management'/);
+  assert.match(finance, /hasPermission\('finance','view'\)/);
 });

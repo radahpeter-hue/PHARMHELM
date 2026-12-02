@@ -46,12 +46,12 @@ export function useTreasuryWelfareEvidence(tenantId:string,revision:number){
  return {rows,error,funding,historicalNet,useAllocations};
 }
 
-export function TreasuryWelfareRecords({evidence}:{evidence:ReturnType<typeof useTreasuryWelfareEvidence>}){
+export function TreasuryWelfareRecords({evidence,title='Staff Welfare Fund records'}:{evidence:ReturnType<typeof useTreasuryWelfareEvidence>;title?:string}){
  const {rows,error,funding,historicalNet,useAllocations}=evidence;
  const [from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState('all');
  const visible=[...(rows||[]),...(funding||[])].sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>(!from||r.date>=from)&&(!to||(!!r.date&&r.date<=to))&&(kind==='all'||kind===r.source));
  return <section className="min-w-0 space-y-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
-  <h3 className="font-semibold">Staff Welfare Fund records</h3><div className={treasuryGrid}>
+  <h3 className="font-semibold">{title}</h3><div className={treasuryGrid}>
    <TreasuryKpi title="Spendable reserve" value="Balance unavailable" icon={Users} tone="amber"/>
    <TreasuryKpi title="Historical ledger estimate" value={historicalNet!==null?'UGX '+formatEodAmount(historicalNet):'Unavailable'}
     icon={List} note={(useAllocations?'Recorded funding allocations':'Management Cash withdrawals')+' less returns and approved or completed benefits, across all dates'}/>
