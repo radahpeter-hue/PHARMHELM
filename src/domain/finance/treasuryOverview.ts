@@ -1,4 +1,5 @@
 import {MANAGEMENT_CASH_ACCOUNT,type ManagementPaymentAccount} from '../../services/managementCashPosting';
+import {WELFARE_ACCOUNT} from '../../services/welfareFunding';
 import type {FinancialPortfolio} from './financialPortfolio';
 import {defineBuiltInPortfolio} from './builtInPortfolios';
 import {projectPortfolioBalances} from './portfolioWideView';
@@ -26,23 +27,23 @@ export function treasuryPositions(input:{tenantId:string;branches:readonly {id:s
  const cashIds=branches.map(b=>'system_branch_cash_sales_'+b.id);
  const bankIds=new Set(['management_bank',...portfolios.filter(p=>p.bankParentId==='system_bank').map(p=>p.id)]);
  return DEFAULT_TREASURY_PORTFOLIOS.map(p=>{
-  const ids=p.id==='cash'?cashIds:p.id==='petty'?[MANAGEMENT_CASH_ACCOUNT]:p.id==='bank'?[...bankIds]:p.id==='mtn'?['system_mtn_mobile_money']:p.id==='airtel'?['system_airtel_mobile_money']:[];
+  const ids=p.id==='cash'?cashIds:p.id==='petty'?[MANAGEMENT_CASH_ACCOUNT]:p.id==='welfare'?[WELFARE_ACCOUNT]:p.id==='bank'?[...bankIds]:p.id==='mtn'?['system_mtn_mobile_money']:p.id==='airtel'?['system_airtel_mobile_money']:[];
   const matched=accounts.filter(a=>ids.includes(a.accountId));
-  let reason=p.id==='credit'?'Outstanding receivables are shown separately.':p.id==='welfare'?'A spendable welfare reserve has not been established.':p.id==='bank'?bankView.reason||'':
-   !ids.length?'Branch coverage is unavailable.':ids.some(id=>!matched.some(a=>a.accountId===id))?p.id==='petty'?'Reconcile the Management Petty Cash opening balance.':'Open this portfolio and reconcile each missing account opening balance.':'';
+  let reason=p.id==='credit'?'Outstanding receivables are shown separately.':p.id==='bank'?bankView.reason||'':
+   !ids.length?'Branch coverage is unavailable.':ids.some(id=>!matched.some(a=>a.accountId===id))?p.id==='petty'?'Reconcile the Management Petty Cash opening balance.':p.id==='welfare'?'Reconcile the Welfare Fund opening balance in Welfare Management.':'Open this portfolio and reconcile each missing account opening balance.':'';
   if(matched.some(a=>!verified(a)))reason='An account requires a verified opening reconciliation.';
-  if(matched.some(a=>a.kind!==(['cash','petty'].includes(p.id)?'petty_cash':'bank')))reason='Account classification requires reconciliation.';
+  if(matched.some(a=>a.kind!==(['cash','petty','welfare'].includes(p.id)?'petty_cash':'bank')))reason='Account classification requires reconciliation.';
   if(p.id==='bank'&&bankView.balanceUGX===null&&!reason)reason='Consolidated bank balance is unavailable.';
   const total=matched.reduce((sum,a)=>sum+a.balanceUGX,0);
   if(!Number.isSafeInteger(total))reason='Invalid consolidated balance.';
-  return {...p,accounts:matched,reason,balanceUGX:reason||['credit','welfare'].includes(p.id)?null:p.id==='bank'?bankView.balanceUGX:total};
+  return {...p,accounts:matched,reason,balanceUGX:reason||p.id==='credit'?null:p.id==='bank'?bankView.balanceUGX:total};
  });
 }
-/** Only verified, disjoint liquid categories enter this subtotal. Credit and welfare never do. */
+/** Only verified, disjoint received cash enters this subtotal. Issued funds in transit are reported separately. */
 export function verifiedLiquidPosition(positions:readonly TreasuryPosition[]){
- const liquid=positions.filter(p=>['cash','airtel','mtn','bank','petty'].includes(p.id));
+ const liquid=positions.filter(p=>['cash','airtel','mtn','bank','petty','welfare'].includes(p.id));
  const available=liquid.filter(p=>p.balanceUGX!==null);
  const balanceUGX=available.reduce((sum,p)=>sum+p.balanceUGX!,0);
  if(!Number.isSafeInteger(balanceUGX))throw new Error('Liquid cash total overflow.');
- return {balanceUGX,verifiedCount:available.length,totalCount:liquid.length,complete:available.length===5};
+ return {balanceUGX,verifiedCount:available.length,totalCount:liquid.length,complete:available.length===6};
 }

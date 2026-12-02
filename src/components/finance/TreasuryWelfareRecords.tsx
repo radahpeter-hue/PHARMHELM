@@ -8,6 +8,8 @@ import {db} from '../../firebase';
 import {belongsToManagementPettyCash} from '../../services/managementCashPosting';
 import {formatEodAmount} from '../../utils/eodMoney';
 import {treasuryField} from './TreasuryAccountControls';
+import {useManagementPaymentAccounts} from './ManagementPaymentAccounts';
+import {WELFARE_ACCOUNT} from '../../services/welfareFunding';
 /** Recorded allocations and benefits are evidence, not a verified spendable reserve. */
 export function useTreasuryWelfareEvidence(tenantId:string,revision:number){
  const [rows,setRows]=useState<WelfareHistory[]|null>(null),[error,setError]=useState('');
@@ -33,30 +35,34 @@ export function useTreasuryWelfareEvidence(tenantId:string,revision:number){
    .then(snapshot=>{
     const withdrawals=snapshot.docs.flatMap(doc=>{
      const row=doc.data();
-     if(row.category!=='Staff Welfare'||!['withdrawal','incoming'].includes(row.type)||!belongsToManagementPettyCash(tenantId,row))return [];
+     const verifiedFunding=row.fundingPurpose==='welfare_funding_v1'&&
+      (doc.id==='welfare_issue_'+row.requisitionId||doc.id==='welfare_receipt_'+row.requisitionId);
+     if(!verifiedFunding&&(row.category!=='Staff Welfare'||!['withdrawal','incoming'].includes(row.type)||!belongsToManagementPettyCash(tenantId,row)))return [];
      return [{id:'petty_cash_ledger/'+doc.id,source:'petty_cash_ledger',date:typeof row.date==='string'?row.date.slice(0,10):'',
-      reference:String(row.reference_number||(row.type==='withdrawal'?'Management Cash withdrawal':'Return to Management Cash')),type:row.type==='withdrawal'?'Recorded Management Cash withdrawal':'Recorded return to Management Cash',status:row.type,
+      reference:String(row.reference_number||(row.type==='withdrawal'?'Management Cash withdrawal':'Return to Management Cash')),type:verifiedFunding?(row.type==='incoming'?'Verified Welfare receipt':'Welfare funding issued'):(row.type==='withdrawal'?'Recorded Management Cash withdrawal':'Recorded return to Management Cash'),status:row.type,
       amount:recordedAmount(row.amount)}];
     });
     if(live)setFunding(withdrawals);
    }).catch(()=>{if(live)setFunding(null);});
   return ()=>{live=false;};
  },[tenantId,revision]);
- const {historicalNet,useAllocations}=welfareHistoricalBalance(rows,funding);
+ const {historicalNet,useAllocations}=welfareHistoricalBalance(rows,funding?.filter(r=>!r.type.startsWith('Verified Welfare')&&!r.type.startsWith('Welfare funding issued'))??null);
  return {rows,error,funding,historicalNet,useAllocations};
 }
 
 export function TreasuryWelfareRecords({evidence,title='Staff Welfare Fund records'}:{evidence:ReturnType<typeof useTreasuryWelfareEvidence>;title?:string}){
  const {rows,error,funding,historicalNet,useAllocations}=evidence;
+ const {accounts,loading:accountLoading,error:accountError}=useManagementPaymentAccounts(true);
+ const account=accounts.find(a=>a.accountId===WELFARE_ACCOUNT);
  const [from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState('all');
  const visible=[...(rows||[]),...(funding||[])].sort((a,b)=>b.date.localeCompare(a.date)).filter(r=>(!from||r.date>=from)&&(!to||(!!r.date&&r.date<=to))&&(kind==='all'||kind===r.source));
  return <section className="min-w-0 space-y-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
   <h3 className="font-semibold">{title}</h3><div className={treasuryGrid}>
-   <TreasuryKpi title="Spendable reserve" value="Balance unavailable" icon={Users} tone="amber"/>
+   <TreasuryKpi title="Received Welfare cash" value={accountLoading?'Loading…':accountError?'Unavailable':account?.initialized?'UGX '+formatEodAmount(account.balanceUGX):'Reconciliation required'} icon={Users} tone="amber"/>
    <TreasuryKpi title="Historical ledger estimate" value={historicalNet!==null?'UGX '+formatEodAmount(historicalNet):'Unavailable'}
     icon={List} note={(useAllocations?'Recorded funding allocations':'Management Cash withdrawals')+' less returns and approved or completed benefits, across all dates'}/>
    <TreasuryKpi title="Matching welfare records" value={error||!rows||(from&&to&&from>to)?'Unavailable':String(visible.length)} icon={List} tone="blue" note="Recorded allocations and benefits"/>
-  </div><p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Reserve reconciliation required. Saved funding allocations and benefit expenditure do not establish a spendable cash balance. EOD welfare declarations are excluded.</p>
+  </div><p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Historical allocations and benefits are separate from the verified received cash balance. EOD welfare declarations are excluded.</p>
   <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">From date<input type="date" value={from} onChange={e=>setFrom(e.target.value)} className={treasuryField}/></label><label className="text-sm">To date<input type="date" value={to} onChange={e=>setTo(e.target.value)} className={treasuryField}/></label>
    <label className="text-sm">Movement<select className={treasuryField} value={kind} onChange={e=>setKind(e.target.value)}><option value="all">All records</option><option value="petty_cash_ledger">Management Cash movements</option><option value="welfareAllocations">Funding allocations</option><option value="welfare">Benefit expenditure</option></select></label>
    <TreasuryLedgerExports filename="welfare-ledger" disabled={!!error||!visible.length||!!(from&&to&&from>to)}

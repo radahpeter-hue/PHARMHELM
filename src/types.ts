@@ -1600,6 +1600,10 @@ export interface PettyCashRequisition {
   branch_name: string;
   requisition_date: string;
   amount_requested: number;
+  fundingPurpose?: 'welfare_funding_v1';
+  logged_by?: string;
+  recipient_uid?: string;
+  reference_number?: string;
   reason: string;
   status: 'pending' | 'finance_approved' | 'ceo_approved' | 'approved' | 'rejected' | 'issued' | 'received';
   finance_approval_by?: string;
@@ -1617,6 +1621,8 @@ export interface PettyCashIssue {
   branch_id: string;
   branch_name: string;
   amount: number;
+  fundingPurpose?: 'welfare_funding_v1';
+  recipient_uid?: string;
   issue_date: string;
   reference_number: string;
   status: 'pending' | 'completed' | 'received';

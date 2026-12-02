@@ -61,6 +61,9 @@ export function collectCashOutflows(input: {
 
   for (const movement of input.movements) {
     if (movement.tenantId !== tenantId || !['outgoing', 'withdrawal'].includes(str(movement.type).toLowerCase())) continue;
+    if (movement.fundingPurpose === 'welfare_funding_v1'
+      && movement.id === 'welfare_issue_' + str(movement.requisitionId)
+      && movement.accountDocumentId === tenantId + '_management_petty_cash') continue;
     const description = str(movement.source);
     if (movement.eodReconciliationId || movement.eodChannel || movement.eodCorrectionId ||
       movement.transferId || movement.movementClass === 'transfer_out' || movement.movementClass === 'transfer_in' ||
