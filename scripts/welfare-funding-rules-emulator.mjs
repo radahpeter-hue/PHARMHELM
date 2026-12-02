@@ -11,14 +11,14 @@ try{
  await env.clearFirestore();
  await env.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore();
-  for(const [uid,role,scope] of [['recipient','HR Head','masaka'],['finance','Finance Head','masaka'],['ceo','CEO','masaka'],['outsider','Finance Head','elsewhere']])
+  for(const [uid,role,scope] of [['recipient','HR Head','masaka'],['finance','Finance Head','masaka'],['officer','Finance Officer','masaka'],['ceo','CEO','masaka'],['outsider','Finance Head','elsewhere']])
    await setDoc(reference(db,'staff',uid),{tenantId:uid==='outsider'?'foreign':tenant,role,active:true,status:'active',assigned_branches:[scope],branch_id:scope});
   await setDoc(reference(db,'branches','masaka'),{tenantId:tenant,status:'active'});
   await setDoc(reference(db,'system_settings',tenant),{tenantId:tenant,managementCashAccountControlV1:true});
   await setDoc(reference(db,'finance_payment_accounts',accountId),{tenantId:tenant,accountId:'management_petty_cash',kind:'petty_cash',name:'Management Petty Cash',currency:'UGX',initialized:true,balanceUGX:2000000,openingBalanceUGX:2000000,reconciliationReference:'SOURCE-OPEN-001',lastPostingId:null,controlVersion:1});
   await setDoc(reference(db,'welfareAllocations','historical'),{tenantId:tenant,amount:600000,staffId:'recipient'});
  });
- const recipient=env.authenticatedContext('recipient').firestore(),finance=env.authenticatedContext('finance').firestore(),ceo=env.authenticatedContext('ceo').firestore(),outsider=env.authenticatedContext('outsider').firestore();
+ const recipient=env.authenticatedContext('recipient').firestore(),finance=env.authenticatedContext('finance').firestore(),officer=env.authenticatedContext('officer').firestore(),ceo=env.authenticatedContext('ceo').firestore(),outsider=env.authenticatedContext('outsider').firestore();
  const request={tenantId:tenant,branchId:'masaka',branchName:'Masaka',actorId:'recipient',amountUGX:1000000,justification:'Welfare funding for staff',requestId:id};
  await rejects(requestWelfareFunding({...request,amountUGX:0},recipient));
  await rejects(requestWelfareFunding({...request,amountUGX:1.5},recipient));
@@ -30,6 +30,7 @@ try{
  await assertFails(updateDoc(reference(finance,'petty_cash_requisitions',id),{fundingPurpose:'ordinary'}));
  await assertFails(updateDoc(reference(finance,'petty_cash_requisitions',id),{status:'issued'}));
  await rejects(approveWelfareFunding({tenantId:tenant,requestId:id,actorId:'recipient',stage:'finance'},recipient));
+ await rejects(approveWelfareFunding({tenantId:tenant,requestId:id,actorId:'officer',stage:'finance'},officer));
  await rejects(approveWelfareFunding({tenantId:tenant,requestId:id,actorId:'ceo',stage:'ceo'},ceo));
  await initializeWelfareAccount({tenantId:tenant,actorId:'finance',reconciliationReference:'WELFARE-ZERO-001'},finance);
  await assertFails(updateDoc(reference(finance,'finance_payment_accounts',welfareId),{balanceUGX:1000000}));

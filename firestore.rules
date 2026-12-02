@@ -2194,11 +2194,11 @@ service cloud.firestore {
         let changes = after.diff(before).affectedKeys();
         return welfare(before) && welfare(after) && isTenantMember(before.tenantId)
           && (before.status == 'pending' && after.status == 'finance_approved'
-              && isFinance() && before.logged_by != request.auth.uid
+              && (hasAnyRole(['Finance Head']) || isCEO()) && before.logged_by != request.auth.uid
               && changes.hasOnly(['status','finance_approval_by','finance_approval_at'])
               && after.finance_approval_by == request.auth.uid && after.finance_approval_at == request.time
             || before.status in ['pending','finance_approved'] && after.status == 'rejected'
-              && isFinance() && before.logged_by != request.auth.uid
+              && (hasAnyRole(['Finance Head']) || isCEO()) && before.logged_by != request.auth.uid
               && changes.hasOnly(['status','rejected_by','rejected_at'])
               && after.rejected_by == request.auth.uid && after.rejected_at == request.time
             || before.status == 'finance_approved' && after.status == 'approved'
