@@ -82,21 +82,21 @@ export function TreasuryLedger({ledgers,branches,bank=false,balance,initialRefer
   <div className={aside?'grid gap-4 @min-[1080px]:grid-cols-[minmax(0,1fr)_250px]':'min-w-0'}>
    <div className="min-w-0 space-y-3">
   {from&&to&&from>to?<p role="alert" className="text-sm text-red-800">Choose an end date on or after the start date.</p>:<>
-   <details><summary className="cursor-pointer py-2 text-sm font-semibold">Branch contributions for selected dates</summary><p className="text-xs text-zinc-600">Posted inflows and net movement, not independent branch bank balances.</p><div className="overflow-x-auto"><table className="w-full text-left text-sm text-zinc-900"><thead className="text-zinc-600"><tr><th className="p-3">Branch</th><th className="p-3">Inflows UGX</th><th className="p-3">Net UGX</th></tr></thead><tbody className="text-zinc-900">{contributions.branches.filter(b=>branch==='all'||branch===b.branchId).map(b=><tr key={b.branchId}><td className="p-3">{label(b.branchId)}</td><td className="p-3">{b.inflowUGX.toLocaleString()}</td><td className="p-3">{b.netUGX.toLocaleString()}</td></tr>)}</tbody></table></div></details>
-   <div tabIndex={0} aria-label="Scrollable transaction table" className="overflow-x-auto rounded-xl border border-zinc-200">
-    <table className="w-full min-w-[740px] text-left text-sm text-zinc-900">
+   <details><summary className="cursor-pointer py-2 text-sm font-semibold">Branch contributions for selected dates</summary><div className="min-w-0"><table className="finance-stack-table w-full text-left text-sm text-zinc-900"><thead className="text-zinc-600"><tr><th className="p-3">Branch</th><th className="p-3">Inflows UGX</th><th className="p-3">Net UGX</th></tr></thead><tbody className="text-zinc-900">{contributions.branches.filter(b=>branch==='all'||branch===b.branchId).map(b=><tr key={b.branchId}><td data-label="Branch" className="p-3">{label(b.branchId)}</td><td data-label="Inflows (UGX)" className="p-3">{b.inflowUGX.toLocaleString()}</td><td data-label="Net (UGX)" className="p-3">{b.netUGX.toLocaleString()}</td></tr>)}</tbody></table></div></details>
+   <div className="min-w-0 rounded-xl border border-zinc-200">
+    <table className="finance-stack-table w-full text-left text-sm text-zinc-900">
      <thead className="bg-zinc-100 text-zinc-700"><tr>{['Date & time',...(bank?['Account']:[]),'Reference','Description','Branch','Type','Inflow (UGX)','Outflow (UGX)',...(audit?['Posting ID','Posted by']:[]),...(showBalance?['Account balance (UGX)']:[])].map((h,i)=><th key={h} scope="col" className={`px-2 py-3 font-semibold ${i>=(bank?6:5)?'text-right':''}`}>{h}</th>)}</tr></thead>
      <tbody>{visible.map(e=><tr key={e.ledgerAccount+':'+e.id} className="border-t border-zinc-100 even:bg-zinc-50">
-      <td className="whitespace-nowrap px-3 py-2">{treasuryDateTime(e.businessDate,e.occurredAt)}</td>
-      {bank&&<td className="px-3 py-2">{e.accountName}</td>}
-      <td className="px-3 py-2"><button className="min-h-9 text-left font-semibold text-emerald-800 underline underline-offset-2" onClick={()=>setDetail(e)}>{displayReference(e)}</button></td>
-      <td className="px-3 py-2">{e.description}{e.shiftId&&<p className="text-xs text-zinc-600">Shift {e.shiftId}</p>}</td>
-      <td className="px-3 py-2">{label(e.branchId)}</td>
-      <td className="px-3 py-2"><span className="whitespace-nowrap rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold">{movementLabel(e)}</span></td>
-      <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-800">{e.direction==='inflow'?e.amountUGX.toLocaleString():'—'}</td>
-      <td className="px-3 py-2 text-right font-semibold tabular-nums text-rose-800">{e.direction==='outflow'?e.amountUGX.toLocaleString():'—'}</td>
-      {audit&&<><td className="break-all px-3 py-2">{e.id}</td><td className="break-all px-3 py-2">{e.actorId}</td></>}
-      {showBalance&&<td className="px-3 py-2 text-right font-semibold tabular-nums">{e.runningBalanceUGX?.toLocaleString()??'Unavailable'}</td>}
+      <td data-label="Date and time" className="whitespace-nowrap px-3 py-2">{treasuryDateTime(e.businessDate,e.occurredAt)}</td>
+      {bank&&<td data-label="Account" aria-label={e.accountName} className="px-3 py-2">{e.accountName}</td>}
+      <td data-label="Reference" className="px-3 py-2"><button className="min-h-9 text-left font-semibold text-emerald-800 underline underline-offset-2" onClick={()=>setDetail(e)}>{displayReference(e)}</button></td>
+      <td data-label="Description" className="px-3 py-2">{e.description}{e.shiftId&&<p className="text-xs text-zinc-600">Shift {e.shiftId}</p>}</td>
+      <td data-label="Branch" className="px-3 py-2">{label(e.branchId)}</td>
+      <td data-label="Type" aria-label={movementLabel(e)} className="px-3 py-2"><span className="whitespace-nowrap rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold">{movementLabel(e)}</span></td>
+      <td data-label="Inflow (UGX)" className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-800">{e.direction==='inflow'?e.amountUGX.toLocaleString():'—'}</td>
+      <td data-label="Outflow (UGX)" className="px-3 py-2 text-right font-semibold tabular-nums text-rose-800">{e.direction==='outflow'?e.amountUGX.toLocaleString():'—'}</td>
+      {audit&&<><td data-label="Posting ID" className="break-all px-3 py-2">{e.id}</td><td data-label="Posted by" className="break-all px-3 py-2">{e.actorId}</td></>}
+      {showBalance&&<td data-label="Account balance (UGX)" aria-label={e.runningBalanceUGX?.toLocaleString()??'Unavailable'} className="px-3 py-2 text-right font-semibold tabular-nums">{e.runningBalanceUGX?.toLocaleString()??'Unavailable'}</td>}
      </tr>)}</tbody>
     </table>
    </div>

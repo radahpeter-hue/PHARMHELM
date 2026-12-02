@@ -538,7 +538,6 @@ export const ManagementExpenseLedger: React.FC = () => {
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 bg-white p-6 border border-zinc-200 rounded-[32px] shadow-sm">
         <div className="space-y-1">
           <h2 className="text-2xl font-black text-zinc-950 tracking-tight">Management Cash Outflows</h2>
-          <p className="text-xs text-zinc-500 font-medium">Log, audit, review, and confirm company HQ, HR, procurement, and administrative payments.</p>
         </div>
         <div className="flex min-w-0 flex-col items-stretch gap-4 sm:flex-row sm:items-center self-stretch lg:self-auto justify-between lg:justify-end border-t lg:border-t-0 pt-4 lg:pt-0">
           {/* Petty Cash Wallet summary */}
@@ -691,17 +690,16 @@ export const ManagementExpenseLedger: React.FC = () => {
         </div>
       </div>
 
-      <div className="space-y-3 md:hidden">{loading?<p className="text-sm text-zinc-700">Loading expenses…</p>:filteredExpenses.map(exp=><article key={exp.id} className="min-w-0 space-y-3 rounded-2xl border border-zinc-300 bg-white p-4 text-zinc-900"><div className="min-w-0"><p className="break-words font-bold text-zinc-950">{exp.invoiceRef || exp.category}</p><p className="break-words text-sm text-zinc-700">{exp.department} · {payrollLabel(exp)}</p><p className="mt-1 break-words text-sm text-zinc-700">{exp.description}</p></div><div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-zinc-700">Invoice / expense</p><p className="font-bold text-zinc-950">UGX {Number(exp.originalAmount||exp.amount||0).toLocaleString()}</p></div><div><p className="text-zinc-700">Paid / issued</p><p className="font-bold text-zinc-950">UGX {actualPaid(exp).toLocaleString()}</p></div></div>{(['draft','pending','partial'].includes(exp.status.toLowerCase())||isSupplierDraft(exp)||isPayrollDraft(exp))&&<button onClick={()=>handleOpenReview(exp)} className="min-h-11 w-full rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 font-bold text-emerald-950">{isPayrollDraft(exp)?'Payroll approval & payments':isSupplierDraft(exp)?'Supplier invoice & payments':'Review draft'}</button>}</article>)}</div>
       {/* Main Table / Logs Section */}
-      <div className="hidden bg-white rounded-3xl border border-zinc-200 shadow-sm overflow-hidden md:block">
+      <div className="bg-white rounded-3xl border border-zinc-200 shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-zinc-500 font-bold flex flex-col items-center gap-2">
             <RefreshCw className="animate-spin text-zinc-400" size={24} />
             Loading management cash outflows ledger...
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="min-w-0">
+            <table className="finance-stack-table w-full text-left border-collapse">
               <thead>
                 <tr className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-zinc-150 bg-zinc-50/50">
                   <th className="px-6 py-4">Date</th>
@@ -717,23 +715,23 @@ export const ManagementExpenseLedger: React.FC = () => {
               <tbody className="divide-y divide-zinc-100">
                 {filteredExpenses.map((exp) => (
                   <tr key={exp.id} className="hover:bg-zinc-50/50 transition-colors">
-                    <td className="px-6 py-4">
+                    <td data-label="Date" className="px-6 py-4">
                       <div className="font-bold text-zinc-900 text-sm">
                         {safeFormatDate(exp.expense_date || exp.date)}
                       </div>
                       <div className="text-[10px] text-zinc-400">Created: {safeFormatTime(exp.created_at || exp.date)}</div>
                     </td>
-                    <td className="px-6 py-4">
+                    <td data-label="Category / dept" className="px-6 py-4">
                       <div className="font-bold text-zinc-800 text-xs">{exp.category}</div>
                       <div className="text-[10px] text-zinc-400 uppercase tracking-widest font-black mt-0.5">{exp.department}</div>
                     </td>
-                    <td className="px-6 py-4">
-                      <p className="text-xs text-zinc-600 font-medium max-w-xs truncate" title={exp.description}>
+                    <td data-label="Description" className="px-6 py-4">
+                      <p className="text-xs text-zinc-600 font-medium [overflow-wrap:anywhere]" title={exp.description}>
                         {exp.description}
                       </p>
                       <span className="text-[9px] text-zinc-400">By: {exp.logged_by || 'Corporate User'}</span>
                     </td>
-                    <td className="px-6 py-4">
+                    <td data-label="Source and ref" className="px-6 py-4">
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-zinc-100 text-zinc-600">
                         {exp.sourceType || 'manual'}
                       </span>
@@ -743,13 +741,13 @@ export const ManagementExpenseLedger: React.FC = () => {
                         </div>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-right text-xs font-mono font-bold text-zinc-500">
+                    <td data-label="Draft ceiling" className="px-6 py-4 text-right text-xs font-mono font-bold text-zinc-500">
                       UGX {(exp.originalAmount || exp.amount || 0).toLocaleString()}
                     </td>
-                    <td className="px-6 py-4 text-right text-sm font-mono font-black text-zinc-950">
+                    <td data-label="Issued amount" className="px-6 py-4 text-right text-sm font-mono font-black text-zinc-950">
                       UGX {actualPaid(exp).toLocaleString()}
                     </td>
-                    <td className="px-6 py-4 text-center">
+                    <td data-label="Status" className="px-6 py-4 text-center">
                       <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest ${
                         exp.status?.toLowerCase() === 'approved' ? "bg-emerald-50 text-emerald-600 border border-emerald-100" :
                         (exp.status?.toLowerCase() === 'draft' || exp.status?.toLowerCase() === 'pending' || exp.status?.toLowerCase() === 'partial') ? "bg-amber-50 text-amber-600 border border-amber-100" :
@@ -759,7 +757,7 @@ export const ManagementExpenseLedger: React.FC = () => {
                         {isPayrollDraft(exp) ? payrollLabel(exp) : exp.status?.toLowerCase() === 'approved' ? 'issued' : exp.status}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-center">
+                    <td data-label="Action" className="px-6 py-4 text-center">
                       {(isPayrollDraft(exp) || isSupplierDraft(exp) || exp.status?.toLowerCase() === 'draft' || exp.status?.toLowerCase() === 'pending' || exp.status?.toLowerCase() === 'partial') ? (
                         <button
                           onClick={() => handleOpenReview(exp)}

@@ -360,7 +360,7 @@ export const TaxEngine: React.FC = () => {
       </div>
 
       {/* Sub-tabs Selection */}
-      <div className="flex bg-zinc-100 p-1 rounded-2xl border border-zinc-200 w-fit overflow-x-auto">
+      <div className="flex flex-wrap gap-1 bg-zinc-100 p-1 rounded-2xl border border-zinc-200 w-full sm:w-fit">
         <button
           onClick={() => setActiveTab('vat')}
           className={cn(
@@ -423,8 +423,8 @@ export const TaxEngine: React.FC = () => {
                     <span className="block text-2xl font-black font-mono text-blue-600 mt-2">UGX {inputVat.toLocaleString()}</span>
                   </div>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                <div className="min-w-0">
+                  <table className="finance-stack-table w-full text-left border-collapse">
                     <thead>
                       <tr className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-zinc-150 bg-zinc-50/50">
                         <th className="px-6 py-4">Reference ID</th>
@@ -437,24 +437,24 @@ export const TaxEngine: React.FC = () => {
                     <tbody className="divide-y divide-zinc-100">
                       {filteredSales.map((s) => (
                         <tr key={s.id} className="hover:bg-zinc-50/50 transition-colors">
-                          <td className="px-6 py-4 font-bold text-zinc-800 text-xs">{s.receiptNumber || s.id}</td>
-                          <td className="px-6 py-4 text-xs text-zinc-500">{new Date(s.timestamp || s.date).toLocaleDateString('en-GB')}</td>
-                          <td className="px-6 py-4 text-center">
+                          <td data-label="Reference ID" className="px-6 py-4 font-bold text-zinc-800 text-xs">{s.receiptNumber || s.id}</td>
+                          <td data-label="Date logged" className="px-6 py-4 text-xs text-zinc-500">{new Date(s.timestamp || s.date).toLocaleDateString('en-GB')}</td>
+                          <td data-label="VAT class" className="px-6 py-4 text-center">
                             <span className="px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest bg-emerald-50 text-emerald-600 border border-emerald-100">Output (Sales)</span>
                           </td>
-                          <td className="px-6 py-4 text-right text-xs text-zinc-600 font-mono">UGX {s.subtotal?.toLocaleString() || s.total?.toLocaleString()}</td>
-                          <td className="px-6 py-4 text-right font-black text-xs text-emerald-600 font-mono">UGX {(s.taxAmount || 0).toLocaleString()}</td>
+                          <td data-label="Taxable amount" className="px-6 py-4 text-right text-xs text-zinc-600 font-mono">UGX {s.subtotal?.toLocaleString() || s.total?.toLocaleString()}</td>
+                          <td data-label="VAT value (18%)" className="px-6 py-4 text-right font-black text-xs text-emerald-600 font-mono">UGX {(s.taxAmount || 0).toLocaleString()}</td>
                         </tr>
                       ))}
                       {filteredGrns.filter(g => (g.inputVat || 0) > 0).map((g) => (
                         <tr key={g.id} className="hover:bg-zinc-50/50 transition-colors">
-                          <td className="px-6 py-4 font-bold text-zinc-800 text-xs">{g.grn_number || g.id}</td>
-                          <td className="px-6 py-4 text-xs text-zinc-500">{new Date(g.receivedAt || g.date).toLocaleDateString('en-GB')}</td>
-                          <td className="px-6 py-4 text-center">
+                          <td data-label="Reference ID" className="px-6 py-4 font-bold text-zinc-800 text-xs">{g.grn_number || g.id}</td>
+                          <td data-label="Date logged" className="px-6 py-4 text-xs text-zinc-500">{new Date(g.receivedAt || g.date).toLocaleDateString('en-GB')}</td>
+                          <td data-label="VAT class" className="px-6 py-4 text-center">
                             <span className="px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest bg-blue-50 text-blue-600 border border-blue-100">Input (Purchases)</span>
                           </td>
-                          <td className="px-6 py-4 text-right text-xs text-zinc-600 font-mono">UGX {g.total_value_ugx?.toLocaleString()}</td>
-                          <td className="px-6 py-4 text-right font-black text-xs text-blue-600 font-mono">UGX {(g.inputVat || 0).toLocaleString()}</td>
+                          <td data-label="Taxable amount" className="px-6 py-4 text-right text-xs text-zinc-600 font-mono">UGX {g.total_value_ugx?.toLocaleString()}</td>
+                          <td data-label="VAT value (18%)" className="px-6 py-4 text-right font-black text-xs text-blue-600 font-mono">UGX {(g.inputVat || 0).toLocaleString()}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -477,8 +477,8 @@ export const TaxEngine: React.FC = () => {
                     <Download size={14} /> Export PAYE Register
                   </button>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                <div className="min-w-0">
+                  <table className="finance-stack-table w-full text-left border-collapse">
                     <thead>
                       <tr className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-zinc-150 bg-zinc-50/50">
                         <th className="px-6 py-4">Staff Name & ID</th>
@@ -495,11 +495,11 @@ export const TaxEngine: React.FC = () => {
                         const empType = staff?.employmentType || 'Full-Time';
                         return (
                           <tr key={p.id} className="hover:bg-zinc-50/50 transition-colors">
-                            <td className="px-6 py-4">
+                            <td data-label="Staff name and ID" className="px-6 py-4">
                               <div className="font-bold text-zinc-800 text-xs">{staff?.full_name || p.staff_name}</div>
                               <div className="text-[9px] font-mono text-zinc-400 mt-0.5">ID: {staff?.employeeId || p.staffId}</div>
                             </td>
-                            <td className="px-6 py-4 text-xs">
+                            <td data-label="Employment type" className="px-6 py-4 text-xs">
                               <span className={cn(
                                 "px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider",
                                 empType === 'Full-Time' ? "bg-zinc-100 text-zinc-800" :
@@ -510,16 +510,16 @@ export const TaxEngine: React.FC = () => {
                                 {empType}
                               </span>
                             </td>
-                            <td className="px-6 py-4 text-xs font-mono text-zinc-600">
+                            <td data-label="TIN number" className="px-6 py-4 text-xs font-mono text-zinc-600">
                               {staff?.tin || 'N/A'}
                             </td>
-                            <td className="px-6 py-4 text-center text-xs text-zinc-500">
+                            <td data-label="Payroll period" className="px-6 py-4 text-center text-xs text-zinc-500">
                               {p.month}
                             </td>
-                            <td className="px-6 py-4 text-right font-semibold text-xs text-zinc-600 font-mono">
+                            <td data-label="Gross earnings" className="px-6 py-4 text-right font-semibold text-xs text-zinc-600 font-mono">
                               UGX {(p.base_salary || p.gross_salary || 0).toLocaleString()}
                             </td>
-                            <td className="px-6 py-4 text-right font-black text-xs text-blue-600 font-mono">
+                            <td data-label="PAYE/WHT deductible" className="px-6 py-4 text-right font-black text-xs text-blue-600 font-mono">
                               UGX {(p.paye || 0).toLocaleString()}
                             </td>
                           </tr>
@@ -550,8 +550,8 @@ export const TaxEngine: React.FC = () => {
                     <Download size={14} /> Export NSSF Register
                   </button>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                <div className="min-w-0">
+                  <table className="finance-stack-table w-full text-left border-collapse">
                     <thead>
                       <tr className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-zinc-150 bg-zinc-50/50">
                         <th className="px-6 py-4">Staff Name & ID</th>
@@ -570,28 +570,28 @@ export const TaxEngine: React.FC = () => {
                         const matchTotal = (p.nssf_employee || 0) + (p.nssf_employer || 0);
                         return (
                           <tr key={p.id} className="hover:bg-zinc-50/50 transition-colors">
-                            <td className="px-6 py-4">
+                            <td data-label="Staff name and ID" className="px-6 py-4">
                               <div className="font-bold text-zinc-800 text-xs">{staff?.full_name || p.staff_name}</div>
                               <div className="text-[9px] font-mono text-zinc-400 mt-0.5">ID: {staff?.employeeId || p.staffId}</div>
                             </td>
-                            <td className="px-6 py-4 text-xs">
+                            <td data-label="Employment type" className="px-6 py-4 text-xs">
                               <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-zinc-50 text-zinc-600 border border-zinc-200">
                                 {empType}
                               </span>
                             </td>
-                            <td className="px-6 py-4 text-center text-xs text-zinc-500">
+                            <td data-label="Payroll period" className="px-6 py-4 text-center text-xs text-zinc-500">
                               {p.month}
                             </td>
-                            <td className="px-6 py-4 text-right text-xs font-semibold text-zinc-650 font-mono">
+                            <td data-label="Base salary" className="px-6 py-4 text-right text-xs font-semibold text-zinc-650 font-mono">
                               UGX {(p.base_salary || p.gross_salary || 0).toLocaleString()}
                             </td>
-                            <td className="px-6 py-4 text-right text-xs font-semibold text-zinc-650 font-mono">
+                            <td data-label="Employee (5%)" className="px-6 py-4 text-right text-xs font-semibold text-zinc-650 font-mono">
                               UGX {(p.nssf_employee || 0).toLocaleString()}
                             </td>
-                            <td className="px-6 py-4 text-right text-xs font-semibold text-zinc-650 font-mono">
+                            <td data-label="Employer (10%)" className="px-6 py-4 text-right text-xs font-semibold text-zinc-650 font-mono">
                               UGX {(p.nssf_employer || 0).toLocaleString()}
                             </td>
-                            <td className="px-6 py-4 text-right font-black text-xs text-amber-600 font-mono">
+                            <td data-label="Total joint (15%)" className="px-6 py-4 text-right font-black text-xs text-amber-600 font-mono">
                               UGX {matchTotal.toLocaleString()}
                             </td>
                           </tr>

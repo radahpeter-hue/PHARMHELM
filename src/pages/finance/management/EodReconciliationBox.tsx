@@ -281,7 +281,6 @@ export const EodReconciliationBox: React.FC<{branchId?: string}> = ({branchId}) 
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-black text-zinc-900 tracking-tight">EOD Reconciliation Log</h2>
-          <p className="text-sm text-zinc-500">Shift audits by business date. Variance = Declared − Expected; a negative amount is a shortage.</p>
         </div>
         <button
           onClick={handleExport}
@@ -362,8 +361,8 @@ export const EodReconciliationBox: React.FC<{branchId?: string}> = ({branchId}) 
             <p className="text-zinc-500 font-medium">No reconciliation records found for the selected period.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+          <div className="min-w-0">
+            <table className="finance-stack-table w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-zinc-50 border-b border-zinc-200 font-bold text-zinc-500 uppercase tracking-wider">
                   <th className="px-4 py-4">Date</th>
@@ -386,44 +385,44 @@ export const EodReconciliationBox: React.FC<{branchId?: string}> = ({branchId}) 
                   const formattedDate = rec.reconciliation_date.split('-').reverse().join('/');
                   return (
                     <tr key={rec.id} className="hover:bg-zinc-50/30 transition-all">
-                      <td className="px-4 py-4 text-zinc-500 font-mono">{formattedDate}</td>
-                      <td className="px-4 py-4 font-bold text-zinc-900">{branchName}<p className="text-xs font-normal text-zinc-500">{rec.shift_name || rec.shift_id || 'Historical whole-day — shift not recorded'}</p><button className="underline text-emerald-700 mt-1" onClick={() => setAuditRecord(rec)}>View audit</button></td>
-                      <td className="px-4 py-4 text-right font-mono">{rec.cash_actual?.toLocaleString() || 0}</td>
-                      <td className="px-4 py-4 text-right font-mono">{rec.card_actual?.toLocaleString() || 0}</td>
-                      <td className="px-4 py-4 text-right font-mono">{rec.momo_actual?.toLocaleString() || 0}</td>
-                      <td className="px-4 py-4 text-right font-mono">{rec.airtel_actual?.toLocaleString() || 0}</td>
-                      <td className="px-4 py-4 text-right font-mono">{rec.institutional_credit_actual?.toLocaleString() || 0}</td>
-                      <td className="px-4 py-4 text-right font-mono">{rec.staff_welfare_actual?.toLocaleString() || 0}</td>
-                      <td className="px-4 py-4 text-right font-mono">{formatEodAmount(rec.total_expected ?? 0)}</td>
-                      <td className="px-4 py-4 text-right font-mono font-bold text-zinc-950">{formatEodAmount(rec.total_actual ?? 0)}</td>
-                      <td className="px-4 py-4 text-right font-mono">{formatVariance(eodRecordVariance(rec))}</td>
-                      <td className="px-4 py-4 text-zinc-500 truncate max-w-[120px]">{getLoggedByName(rec.logged_by)}</td>
-                      <td className="px-4 py-4">{canCorrectEod(profile, rec) ? <button className="underline text-emerald-700" onClick={() => setEditing(rec)}>Correct EOD</button> : 'Locked'}</td>
+                      <td data-label="Date" className="px-4 py-4 text-zinc-500 font-mono">{formattedDate}</td>
+                      <td data-label="Branch / shift" className="px-4 py-4 font-bold text-zinc-900">{branchName}<p className="text-xs font-normal text-zinc-500">{rec.shift_name || rec.shift_id || 'Historical whole-day — shift not recorded'}</p><button className="underline text-emerald-700 mt-1" onClick={() => setAuditRecord(rec)}>View audit</button></td>
+                      <td data-label="Cash (UGX)" className="px-4 py-4 text-right font-mono">{rec.cash_actual?.toLocaleString() || 0}</td>
+                      <td data-label="Card (UGX)" className="px-4 py-4 text-right font-mono">{rec.card_actual?.toLocaleString() || 0}</td>
+                      <td data-label="MoMo (UGX)" className="px-4 py-4 text-right font-mono">{rec.momo_actual?.toLocaleString() || 0}</td>
+                      <td data-label="Airtel (UGX)" className="px-4 py-4 text-right font-mono">{rec.airtel_actual?.toLocaleString() || 0}</td>
+                      <td data-label="Credits (UGX)" className="px-4 py-4 text-right font-mono">{rec.institutional_credit_actual?.toLocaleString() || 0}</td>
+                      <td data-label="Welfare (UGX)" className="px-4 py-4 text-right font-mono">{rec.staff_welfare_actual?.toLocaleString() || 0}</td>
+                      <td data-label="Expected (UGX)" className="px-4 py-4 text-right font-mono">{formatEodAmount(rec.total_expected ?? 0)}</td>
+                      <td data-label="Declared (UGX)" className="px-4 py-4 text-right font-mono font-bold text-zinc-950">{formatEodAmount(rec.total_actual ?? 0)}</td>
+                      <td data-label="Variance (UGX)" className="px-4 py-4 text-right font-mono">{formatVariance(eodRecordVariance(rec))}</td>
+                      <td data-label="Reconciled by" className="px-4 py-4 text-zinc-500 [overflow-wrap:anywhere]">{getLoggedByName(rec.logged_by)}</td>
+                      <td data-label="Correction" className="px-4 py-4">{canCorrectEod(profile, rec) ? <button className="underline text-emerald-700" onClick={() => setEditing(rec)}>Correct EOD</button> : 'Locked'}</td>
                     </tr>
                   );
                 })}
 
                 {/* Totals Summary Row */}
                 <tr className="bg-zinc-100/80 border-t-2 border-zinc-300 font-black text-zinc-950">
-                  <td className="px-4 py-4 font-bold">TOTALS</td>
-                  <td className="px-4 py-4"></td>
-                  <td className="px-4 py-4 text-right font-mono">{totals.cash.toLocaleString()}</td>
-                  <td className="px-4 py-4 text-right font-mono">{totals.card.toLocaleString()}</td>
-                  <td className="px-4 py-4 text-right font-mono">{totals.momo.toLocaleString()}</td>
-                  <td className="px-4 py-4 text-right font-mono">{totals.airtel.toLocaleString()}</td>
-                  <td className="px-4 py-4 text-right font-mono">{totals.credit.toLocaleString()}</td>
-                  <td className="px-4 py-4 text-right font-mono">{totals.welfare.toLocaleString()}</td>
-                  <td className="px-4 py-4 text-right font-mono">{formatEodAmount(totals.expected)}</td>
-                  <td className="px-4 py-4 text-right font-mono">{formatEodAmount(totals.declared)}</td>
-                  <td className="px-4 py-4 text-right font-mono">{formatVariance(totals.variance)}</td>
-                  <td className="px-4 py-4"></td><td className="px-4 py-4"></td>
+                  <td data-label="" className="px-4 py-4 font-bold">TOTALS</td>
+                  <td data-label="" className="px-4 py-4"></td>
+                  <td data-label="Cash (UGX)" className="px-4 py-4 text-right font-mono">{totals.cash.toLocaleString()}</td>
+                  <td data-label="Card (UGX)" className="px-4 py-4 text-right font-mono">{totals.card.toLocaleString()}</td>
+                  <td data-label="MoMo (UGX)" className="px-4 py-4 text-right font-mono">{totals.momo.toLocaleString()}</td>
+                  <td data-label="Airtel (UGX)" className="px-4 py-4 text-right font-mono">{totals.airtel.toLocaleString()}</td>
+                  <td data-label="Credits (UGX)" className="px-4 py-4 text-right font-mono">{totals.credit.toLocaleString()}</td>
+                  <td data-label="Welfare (UGX)" className="px-4 py-4 text-right font-mono">{totals.welfare.toLocaleString()}</td>
+                  <td data-label="Expected (UGX)" className="px-4 py-4 text-right font-mono">{formatEodAmount(totals.expected)}</td>
+                  <td data-label="Declared (UGX)" className="px-4 py-4 text-right font-mono">{formatEodAmount(totals.declared)}</td>
+                  <td data-label="Variance (UGX)" className="px-4 py-4 text-right font-mono">{formatVariance(totals.variance)}</td>
+                  <td data-label="" className="px-4 py-4"></td><td data-label="" className="px-4 py-4"></td>
                 </tr>
               </tbody>
             </table>
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="flex items-center justify-between px-6 py-4 bg-zinc-50 border-t border-zinc-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 bg-zinc-50 border-t border-zinc-200">
                 <span className="text-xs text-zinc-500 font-medium">
                   Showing page {currentPage} of {totalPages} ({filteredReconciliations.length} records)
                 </span>
