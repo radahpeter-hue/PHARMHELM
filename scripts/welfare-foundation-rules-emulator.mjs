@@ -42,6 +42,8 @@ try{
  await assertFails(updateDoc(ref(finance,'welfare','old_benefit'),{amount:100000}));
  await assertFails(setDoc(ref(finance,'management_expenses','welfare_expense'),{tenantId:tenant,category:'Staff Welfare',amount:1000,status:'draft',fromWelfareManagement:true}));
  await assertSucceeds(setDoc(ref(finance,'management_expenses','ordinary_expense'),{tenantId:tenant,category:'Rent',amount:1000,status:'draft'}));
+ await assertFails(setDoc(ref(finance,'branch_expenses','welfare_expense'),{tenantId:tenant,branch_id:'masaka',category:'Staff Welfare',amount_ugx:1000,status:'Pending',cashPaymentVersion:1,logged_by:'finance'}));
+ await assertSucceeds(setDoc(ref(finance,'branch_expenses','ordinary_expense'),{tenantId:tenant,branch_id:'masaka',category:'Supplies',amount_ugx:1000,status:'Pending',cashPaymentVersion:1,logged_by:'finance'}));
  await assertFails(updateDoc(ref(finance,'finance_payment_accounts',tenant+'_management_bank'),{balanceUGX:1000000}));
  await assertFails(setDoc(ref(finance,'finance_payment_accounts',tenant+'_welfare'),{tenantId:tenant,accountId:'welfare',balanceUGX:100000,registeredBy:'finance'}));
 

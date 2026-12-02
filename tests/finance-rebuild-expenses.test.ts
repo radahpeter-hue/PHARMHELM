@@ -8,6 +8,8 @@ test('new manual expenses cannot be salaries, including casing/spacing variants'
     assert.equal(canUseBranchExpenseCategory(category, 'utilities'), false);
   }
   assert.equal(canUseBranchExpenseCategory('utilities'), true);
+  assert.equal(canUseBranchExpenseCategory('Staff Welfare'), false);
+  assert.equal(canUseBranchExpenseCategory('staff_welfare'), false);
 });
 
 test('historical salary records remain readable and can retain their original category', () => {
