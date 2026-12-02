@@ -1093,7 +1093,7 @@ service cloud.firestore {
       allow create, update: if canonicalNonCashWelfareTransfer(request.resource.data);
       allow create: if isFinance() && isTenantMember(request.resource.data.tenantId)
         && request.resource.data.amount is int && request.resource.data.amount > 0
-        && !(request.resource.data.fromPortfolio in ['welfare','receivables'] || request.resource.data.toPortfolio in ['welfare','receivables'])
+        && !['welfare','receivables'].hasAny([request.resource.data.fromPortfolio,request.resource.data.toPortfolio])
         && !request.resource.data.keys().hasAny(['receivableId','remainingReceivableUGX'])
         && (request.resource.data.fromPortfolio == 'banked' || request.resource.data.toPortfolio == 'banked')
         && request.resource.data.bankMovementId == 'transfer_' + transferId
