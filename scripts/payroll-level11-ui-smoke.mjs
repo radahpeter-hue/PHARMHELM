@@ -11,11 +11,18 @@ await mkdir('/tmp/payroll-level11-mobile-proof',{recursive:true});
 const server=createServer(async(req,res)=>{try{const file=req.url==='/'?'index.html':path.basename(req.url);res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(await readFile(path.join(root,file)));}catch{res.statusCode=404;res.end();}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({headless:true}),errors=[];
+// The management ledger defaults to the current month. The synthetic payroll
+// fixture is dated November 2026, so select that period before reviewing it.
+async function showFixturePayroll(page){
+ await page.locator('input[type=date]').nth(0).fill('2026-11-01');
+ await page.locator('input[type=date]').nth(1).fill('2026-11-30');
+}
 try{
  for(const width of [360,390,768,1280]){
   const page=await browser.newPage({viewport:{width,height:740}});page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:')?route.continue():route.abort());
   await page.goto('http://127.0.0.1:'+server.address().port);
+  await showFixturePayroll(page);
   await page.locator('button:visible').filter({hasText:'Payroll approval & payments'}).first().click();
   const dialog=page.getByRole('dialog',{name:'Payroll review'});
   await dialog.getByText('Pending Finance Approval',{exact:true}).first().waitFor();
@@ -29,6 +36,7 @@ try{
   await page.getByText('Finance correction reason:',{exact:false}).count();
   assert.match(await page.locator('body').innerText(),/Returned for Correction/);
   await page.reload();
+  await showFixturePayroll(page);
   await page.locator('button:visible').filter({hasText:'Payroll approval & payments'}).first().click();
   await dialog.getByRole('button',{name:'Approve Payroll',exact:true}).click();
   await dialog.getByText('Approved, Awaiting Payment',{exact:true}).first().waitFor();
@@ -84,6 +92,7 @@ try{
  console.log('PASS loading and unavailable-history safeguards');
  const recoveryPage=await browser.newPage({viewport:{width:390,height:740}});
  await recoveryPage.goto('http://127.0.0.1:'+server.address().port);
+ await showFixturePayroll(recoveryPage);
  await recoveryPage.evaluate(()=>{
   const old={id:'old-payroll',tenantId:'fixture',staffId:'employee1',staff_name:'Historical employee',month:'December 2026',status:'paid',net_salary:12345};
   window.__records.payroll.push(old);
