@@ -51,7 +51,7 @@ function rawBatch(db,r,{partial=false,foreign=false,sourceBalance=2000000,destin
 }
 try{
  await env.clearFirestore();await seed();
- const first=await submitPortfolioTransfer(input,finance);assert.equal(first.replayed,false);await balances(8000000,7000000);
+ console.log('CHECKPOINT initial bank transfer');const first=await submitPortfolioTransfer(input,finance);assert.equal(first.replayed,false);await balances(8000000,7000000);
  assert.equal(first.record.source.portfolioId,'system_bank');assert.equal(first.record.destination.name,'Stanbic Bank');
  const viewer=env.authenticatedContext('viewer',{tenantId:tenant}).firestore();
  assert.equal((await getDoc(doc(viewer,'finance_transfers_v1',first.record.id))).exists(),true);
@@ -96,7 +96,7 @@ try{
   assert.equal(opening+ledger.reduce((sum,row)=>sum+row.accountDeltaUGX,0),(await getDoc(account(finance,id))).data().balanceUGX);
  }
  const chargedInput={...input,reference:'BANK-CHARGED-001',principalUGX:100000,chargeUGX:2500};
- const charged=await submitPortfolioTransfer(chargedInput,finance);
+ console.log('CHECKPOINT charged bank transfer');const charged=await submitPortfolioTransfer(chargedInput,finance);
  await balances(1897500,13100000);
  assert.equal((await getDoc(doc(finance,'banking_records',charged.record.chargeMovement.id))).data().amount,2500);
  assert.equal((await submitPortfolioTransfer(chargedInput,second)).replayed,true);
@@ -117,6 +117,7 @@ try{
   await setDoc(portfolio(db,custom),{...registry(custom),id:custom,classification:'restricted_internal_fund',bankParentId:null,allowsTransfersIn:true,allowsTransfersOut:true});
  });
  async function verifyRoute(sourceAccountId,destinationAccountId,reference,chargeUGX=0){
+  console.log('CHECKPOINT route',reference);
   const source=account(finance,sourceAccountId),destination=account(finance,destinationAccountId);
   const beforeSource=(await getDoc(source)).data().balanceUGX,beforeDestination=(await getDoc(destination)).data().balanceUGX;
   const intent={...input,sourceAccountId,destinationAccountId,reference,principalUGX:100,chargeUGX};

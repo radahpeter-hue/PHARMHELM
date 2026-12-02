@@ -608,6 +608,9 @@ export function shareFieldReaders(source,{indexed=false,protectedFieldLength=Inf
  }
  const excluded=new Set(['resource','data','auth','token','time']);
  for(const m of masked.matchAll(/(?<![.\w])([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.([A-Za-z_]\w{2,})\b(?![\w]|\s*\()/g)){
+  // Retain direct reads inside the transfer contract: extra accessor calls
+  // exceed the runtime budget on charged Branch Cash Sales transfers.
+  if(protectedRanges.some(r=>m.index>=r.from&&m.index<r.to&&/^\s*match\s+\/finance_transfers_v1\//.test(masked.slice(r.from,r.to))))continue;
   if(excluded.has(m[2])||(m[2].length<protectedFieldLength&&protectedRanges.some(r=>m.index>=r.from&&m.index<r.to)))continue;
   if(!groups.has(m[2]))groups.set(m[2],[]);
   groups.get(m[2]).push({from:m.index,to:m.index+m[0].length,base:m[1]});
@@ -801,7 +804,9 @@ export function shareOptionalFieldReaders(source) {
  return insertDatabaseHelpers(source,helpers);
 }
 
-export const RELEASE_RULE_OPTIONS=Object.freeze({specializedPaths:true,protectedFieldLength:10,collapseAliases:true,inlineSingles:true,valueChecks:true,scopedBindings:true,earlyRequests:true,broadRequests:true,fieldReaders:true,vectorEquality:true,listConstants:true,booleanChoices:false,uniqueLocals:true,tenantChecks:true,groupCollections:true});
+// Keep memoization available for experiments, but do not apply it to releases:
+// combined with field sharing it exhausts the charged transfer runtime budget.
+export const RELEASE_RULE_OPTIONS=Object.freeze({specializedPaths:true,protectedFieldLength:10,memoize:false,collapseAliases:true,inlineSingles:true,valueChecks:true,scopedBindings:true,earlyRequests:true,broadRequests:true,fieldReaders:true,vectorEquality:true,listConstants:true,booleanChoices:false,uniqueLocals:true,tenantChecks:true,groupCollections:true});
 
 /** On an update, an unchanged tenant plus membership of the existing tenant
  * makes the second membership call redundant. Keep both equality and the
