@@ -40,7 +40,7 @@ export async function removeUnusedPortfolio(){if(!window.__mode?.startsWith('lif
  return entries.map(entry=>({...entry,status:'posted',accountId:account.accountId,reference:transfer.reference,businessDate:'${day}',occurredAt:'${day}T10:00:00Z',description:'Fixture transfer'}));
 }
 export const loadAuthoritativePortfolioLedger=async account=>({account,openingBalanceUGX:account.openingBalanceUGX,currentBalanceUGX:account.balanceUGX,reconciliationReference:'VERIFIED-OPENING',entries:account.accountId==='custom_fixture'?[]:[...transferEntries(account),{id:account.id+'-in',tenantId:'test',accountId:account.accountId,occurredAt:'${day}T08:00:00Z',status:'posted',direction:'inflow',runningBalanceUGX:account.balanceUGX+1000,amountUGX:account.balanceUGX-account.openingBalanceUGX+1000,businessDate:'${day}',reference:'eod_eod~test~masaka~${day}~dayShift_cash',description:'EOD cash',eodChannel:'cash',branchId:'masaka',shiftId:'dayShift',eodReconciliationId:'eod~test~masaka~${day}~dayShift',actorId:'branch_operator'},{id:account.id+'-out',tenantId:'test',accountId:account.accountId,occurredAt:'${day}T09:00:00Z',status:'posted',direction:'outflow',runningBalanceUGX:account.balanceUGX,amountUGX:1000,businessDate:'${day}',reference:'OUTFLOW-MASAKA',transferClass:'transfer_out',description:'Verified movement',branchId:'masaka',actorId:'ceo'}]});`,
- sdk:`export * from ${JSON.stringify(require.resolve('firebase/firestore'))};const accounts=${JSON.stringify(accounts)};const records={...${JSON.stringify(records)},finance_payment_accounts:accounts};export const collection=(_db,path)=>({path});export const doc=(_db,path,id)=>({path,id});export const where=(...a)=>a;export const query=(ref,...filters)=>({...ref,filters});const snapshot=ref=>({docs:(records[ref.path]||[]).filter(r=>(ref.filters||[]).every(([key,op,value])=>op!=='=='||r[key]===value)).filter(r=>window.__mode!=='missing'||r.accountId!=='system_airtel_mobile_money').filter(r=>window.__mode!=='single-bank'||!r.accountId||r.accountId===${JSON.stringify(bank)}).map(r=>({id:r.id,data:()=>r}))});export const getDocs=async ref=>snapshot(ref);export const runTransaction=async(_db,operation)=>{
+ sdk:`export * from ${JSON.stringify(require.resolve('firebase/firestore'))};const accounts=${JSON.stringify(accounts)};const records={...${JSON.stringify(records)},finance_payment_accounts:accounts};export const collection=(_db,path)=>({path});export const doc=(_db,path,id)=>({path,id});export const where=(...a)=>a;export const limit=()=>['', 'limit', 0];export const startAfter=()=>['', 'cursor', 0];export const sum=()=>({});export const getAggregateFromServer=async()=>({data:()=>({amount:0})});export const query=(ref,...filters)=>({...ref,filters});const snapshot=ref=>({docs:(records[ref.path]||[]).filter(r=>(ref.filters||[]).every(([key,op,value])=>op!=='=='||r[key]===value)).filter(r=>window.__mode!=='missing'||r.accountId!=='system_airtel_mobile_money').filter(r=>window.__mode!=='single-bank'||!r.accountId||r.accountId===${JSON.stringify(bank)}).map(r=>({id:r.id,data:()=>r}))});export const getDocs=async ref=>snapshot(ref);export const runTransaction=async(_db,operation)=>{
  const writes=[];
  const result=await operation({
   get:async ref=>{const row=ref.path==='finance_portfolios_v1'?${JSON.stringify(portfolios)}.find(p=>'test__'+p.id===ref.id):(records[ref.path]||[]).find(p=>p.id===ref.id);return {exists:()=>!!row,data:()=>row};},
@@ -141,7 +141,12 @@ try{browser=await chromium.launch({headless:true});
    assert.ok(await page.locator('body').evaluate(e=>e.scrollWidth<=innerWidth+1),`Finance navigation overflow at ${width}px`);
    if(tab==='Welfare Management'){
     await page.getByRole('cell',{name:/Fixture welfare allocation/}).waitFor();
-    assert.equal(await page.getByRole('button',{name:/Fund|Allocate|Recall|Utiliz|Transfer Out/}).count(),0);
+    assert.equal(await page.getByRole('button',{name:/Allocate|Recall|Utiliz|Transfer Out/}).count(),0);
+    await page.getByRole('button',{name:'Request Funding',exact:true}).click();
+    const funding=page.getByRole('dialog',{name:'Request Welfare funding'});
+    await funding.waitFor();
+    assert.ok(await funding.evaluate(e=>e.scrollHeight<=e.clientHeight||getComputedStyle(e).overflowY==='auto'),'Funding dialog must scroll on small screens');
+    await funding.getByRole('button',{name:'Cancel'}).click();
     await page.screenshot({path:path.join(output,`welfare-management-${width}.png`),fullPage:true});
    }
   }
