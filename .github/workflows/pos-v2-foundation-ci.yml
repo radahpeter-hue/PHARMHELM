@@ -137,13 +137,15 @@ jobs:
           java-version: '21'
 
       - name: Install pinned Firestore rules test runtime
-        run: npm install --no-save --package-lock=false --ignore-scripts firebase-tools@15.4.0 @firebase/rules-unit-testing@5.0.0
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pharmhelm-firebase-runtime" --no-save --package-lock=false --ignore-scripts firebase-tools@15.4.0
+          echo "$RUNNER_TEMP/pharmhelm-firebase-runtime/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Enforce POS revision RBAC in Firestore emulator
-        run: npx firebase emulators:exec --only firestore --project pharmhelm-pos-v2-revision-rbac "node scripts/pos-v2-revision-rbac-rules-emulator.mjs"
+        run: firebase emulators:exec --only firestore --project pharmhelm-pos-v2-revision-rbac "node scripts/pos-v2-revision-rbac-rules-emulator.mjs"
 
       - name: Enforce Operational Inventory class and branch boundaries in Firestore emulator
-        run: npx firebase emulators:exec --only firestore --project pharmhelm-operational-inventory-v2-rules "node scripts/operational-inventory-rules-emulator.mjs && node scripts/operational-manual-order-regression.mjs && node scripts/auto-order-atomic-rules-emulator.mjs && node scripts/procurement-approval-rules-emulator.mjs && node scripts/procurement-grn-cash-draft-rules-emulator.mjs && node scripts/stock-in-concurrency-rules-emulator.mjs && node scripts/grn-dispatch-rules-emulator.mjs && node scripts/supplier-registry-rules-emulator.mjs && node scripts/system-identity-rules-emulator.mjs && node scripts/martin-pharma-identity-staging-emulator.mjs" && touch /tmp/pharmhelm-firestore-emulator-passed
+        run: firebase emulators:exec --only firestore --project pharmhelm-operational-inventory-v2-rules "node scripts/operational-inventory-rules-emulator.mjs && node scripts/operational-manual-order-regression.mjs && node scripts/auto-order-atomic-rules-emulator.mjs && node scripts/procurement-approval-rules-emulator.mjs && node scripts/procurement-grn-cash-draft-rules-emulator.mjs && node scripts/stock-in-concurrency-rules-emulator.mjs && node scripts/grn-dispatch-rules-emulator.mjs && node scripts/supplier-registry-rules-emulator.mjs && node scripts/system-identity-rules-emulator.mjs && node scripts/martin-pharma-identity-staging-emulator.mjs" && touch /tmp/pharmhelm-firestore-emulator-passed
 
       - name: Authenticate for hosted Firestore rules compilation
         uses: google-github-actions/auth@v2
