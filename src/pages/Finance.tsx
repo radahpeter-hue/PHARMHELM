@@ -6,6 +6,7 @@ import { capturePosShift } from '../utils/posShiftAttribution';
 import { CreditReceivablesRegister } from '../components/finance/CreditReceivablesPortfolio';
 import { approveBranchExpense, postBranchExpensePayment } from '../services/branchExpensePayment';
 import {useManagementPaymentAccounts} from '../components/finance/ManagementPaymentAccounts';
+import {TreasuryWelfareRecords,useTreasuryWelfareEvidence} from '../components/finance/TreasuryWelfareRecords';
 import { EodLegacyShiftReview } from '../components/finance/EodLegacyShiftReview';
 import { withVerifiedLegacyShifts } from '../utils/eodLegacyEvidence';
 import type { LegacyShiftEvidence } from '../services/eodLegacyShiftService';
@@ -2175,7 +2176,7 @@ const OldGlobalExpenseLedger: React.FC = () => {
 };
 
 const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ settings }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'invoices' | 'management_expenses' | 'global_expenses' | 'profitability' | 'branch_profitability' | 'credit_ledger' | 'oversight' | 'inbox' | 'petty_cash' | 'tax_engine'>('invoices');
+  const [activeSubTab, setActiveSubTab] = useState<'invoices' | 'management_expenses' | 'global_expenses' | 'profitability' | 'branch_profitability' | 'credit_ledger' | 'oversight' | 'inbox' | 'petty_cash' | 'tax_engine' | 'welfare'>('invoices');
   const { tenant } = useTenant();
 
   const tabs = [
@@ -2188,6 +2189,7 @@ const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ sett
     { id: 'petty_cash', label: 'Petty Cash', icon: Wallet },
     { id: 'tax_engine', label: 'Tax Engine', icon: Sliders, hidden: !settings?.taxEngineEnabled },
     { id: 'oversight', label: 'Cash & Banking', icon: Building2 },
+    { id: 'welfare', label: 'Welfare Management', icon: Users },
     { id: 'inbox', label: 'Reconciliation Inbox', icon: History },
   ].filter(t => !t.hidden);
 
@@ -2221,10 +2223,26 @@ const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ sett
         {activeSubTab === 'petty_cash' && <PettyCashManagement />}
         {activeSubTab === 'tax_engine' && <TaxEngine />}
         {activeSubTab === 'oversight' && <CashBankingOversight />}
+        {activeSubTab === 'welfare' && <WelfareManagement />}
         {activeSubTab === 'inbox' && <ReconciliationInbox />}
       </div>
     </div>
   );
+};
+
+const WelfareManagement: React.FC = () => {
+  const {profile,hasPermission} = useAuth();
+  if (!profile?.tenantId || !hasPermission('finance','view')) return <p role="alert">Finance access is required.</p>;
+  return <WelfareManagementRecords key={profile.tenantId} tenantId={profile.tenantId}/>;
+};
+
+const WelfareManagementRecords: React.FC<{tenantId:string}> = ({tenantId}) => {
+  const [revision,setRevision] = useState(0);
+  const evidence = useTreasuryWelfareEvidence(tenantId,revision);
+  return <div className="min-w-0 space-y-3">
+    <button className="min-h-11 rounded-xl border border-emerald-700 px-3 text-sm font-semibold text-emerald-800" onClick={()=>setRevision(value=>value+1)}>Refresh Welfare records</button>
+    <TreasuryWelfareRecords evidence={evidence} title="Welfare Management"/>
+  </div>;
 };
 
 const OldTaxManagement: React.FC<{ settings: SystemSettings | null }> = ({ settings }) => {

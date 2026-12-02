@@ -932,6 +932,7 @@ service cloud.firestore {
       let transfer = !payroll && !receivable && !supplier
         && (id.matches('^pt_.*') || data.keys().hasAny(['portfolioTransferId','movementClass']));
       return data.postedBy == request.auth.uid
+        && data.get('category', '') != 'Staff Welfare'
         && data.amount is int && data.amount > 0
         && data.type in ['incoming','deposit','topup','outgoing','withdrawal']
         && data.accountDeltaUGX == (data.type in ['incoming','deposit','topup'] ? data.amount : -data.amount)
@@ -1092,6 +1093,7 @@ service cloud.firestore {
       allow create, update: if canonicalNonCashWelfareTransfer(request.resource.data);
       allow create: if isFinance() && isTenantMember(request.resource.data.tenantId)
         && request.resource.data.amount is int && request.resource.data.amount > 0
+        && request.resource.data.fromPortfolio != 'welfare' && request.resource.data.toPortfolio != 'welfare'
         && request.resource.data.fromPortfolio != 'receivables' && request.resource.data.toPortfolio != 'receivables'
         && !request.resource.data.keys().hasAny(['receivableId','remainingReceivableUGX'])
         && (request.resource.data.fromPortfolio == 'banked' || request.resource.data.toPortfolio == 'banked')
@@ -2382,9 +2384,11 @@ service cloud.firestore {
         && validGrnDraftSource(request.resource.data);
       allow create: if request.resource.data.get('source','') == 'credit_payment' && validCreditDraft(request.resource.data);
       allow create: if request.resource.data.get('payrollVersion',0) != 11 && isTenantMember(request.resource.data.tenantId) && (isFinance() || isHR())
+        && request.resource.data.get('category','') != 'Staff Welfare'
         && !supplierDraft(request.resource.data)
         && (!('cashOutflowPostingId' in request.resource.data) || freshManagementExpensePayment(request.resource.data));
       allow update: if resource.data.get('payrollVersion',0) != 11 && request.resource.data.get('payrollVersion',0) != 11
+        && resource.data.get('category','') != 'Staff Welfare'
         && isTenantMember(resource.data.tenantId) && request.resource.data.tenantId == resource.data.tenantId
         && !('cashOutflowPostingId' in resource.data)
         && (resource.data.get('source','') == 'procurement_cash_grn' ? validGrnDraftSettlement(request.resource.data)
@@ -2394,6 +2398,7 @@ service cloud.firestore {
             : isFinance() && !supplierDraft(resource.data) && !supplierDraft(request.resource.data)
               && (!('cashOutflowPostingId' in request.resource.data) || freshManagementExpensePayment(request.resource.data)));
       allow delete: if isAdmin() && isTenantMember(resource.data.tenantId) && !('cashOutflowPostingId' in resource.data)
+        && resource.data.get('category','') != 'Staff Welfare'
         && !supplierDraft(resource.data) && resource.data.get('payrollVersion',0) != 11;
       allow create, update: if request.resource.data.get('payrollVersion',0) == 11
         && validPayrollDraft(expenseId,request.resource.data);
@@ -4368,7 +4373,7 @@ service cloud.firestore {
         return collectionName in ['payroll','payslips','attendance','leave_requests','advance_requests','staff_identity_claims', 'identity_sequence_counters','branches','supplier_registry','opening_stock_sessions','transfer_invoices','transfer_invoice_lines','stock_orders','stock_order_lines','hiring_applications','practical_assessments','disciplinary_incidents','appraisals','pos_checkout_attempts','pos_payments','pos_transaction_outbox','pos_quotations','pos_quotation_counters','operational_inventory','operational_inventory_masters','operational_inventory_identity_claims','operational_inventory_identity_state','operational_inventory_usage','operational_inventory_maintenance','operational_inventory_movements','operational_transfers','operational_transfer_lines','grn_records','operational_grn_lines','operational_finance_events','operational_inventory_migration_audit','operational_inventory_identity_events','procurement_approval_audit','sellable_receipt_movement_outbox'];
       }
       function dedicatedWriteCollection() {
-        return dedicatedCollection() || collectionName in ['staff', 'hr_roles', 'product_batches', 'products', 'role_realms_of_operation', 'sales'];
+        return dedicatedCollection() || collectionName in ['staff', 'hr_roles', 'product_batches', 'products', 'role_realms_of_operation', 'sales', 'welfare', 'welfareAllocations'];
       }
       function immutableFallbackIdentities() {
         return true

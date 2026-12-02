@@ -40,7 +40,7 @@ function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-type TabType = 'portal' | 'leave' | 'advances' | 'payslips' | 'cme' | 'performance' | 'admin_welfare' | 'admin_csr';
+type TabType = 'portal' | 'leave' | 'advances' | 'payslips' | 'cme' | 'performance' | 'admin_csr';
 
 const Welfare: React.FC = () => {
   const { profile } = useAuth();
@@ -72,39 +72,6 @@ const Welfare: React.FC = () => {
     }
   };
 
-  const handleUpdateWelfareLimit = async (staffMember: Staff, newLimit: number) => {
-    if (!profile?.tenantId) return;
-    const oldLimit = staffMember.welfare_limit || 50000;
-    const difference = newLimit - oldLimit;
-
-    try {
-      const financeMessages: {kind:'success'|'info';message:string}[] = [];
-      const financeWrites = createManagementFinanceWriteGroup(profile?.tenantId || '', profile?.uid || '');
-      await financeWrites.updateDocument('staff', staffMember.id, {
-        welfare_limit: newLimit
-      });
-
-      if (difference !== 0) {
-        await financeWrites.addDocument('petty_cash_ledger', {
-          tenantId: profile.tenantId,
-          amount: Math.abs(difference),
-          type: difference > 0 ? 'withdrawal' : 'incoming',
-          category: 'Staff Welfare',
-          notes: `Welfare limit adjustment for ${staffMember.full_name || staffMember.username} (${oldLimit.toLocaleString()} -> ${newLimit.toLocaleString()})`,
-          date: new Date().toISOString(),
-          created_by_name: profile.full_name || 'HR Administrator'
-        });
-      }
-      await financeWrites.commit();
-      financeMessages.forEach(({kind,message})=>toast[kind](message));
-
-      financeMessages.push({kind:'success',message:`Welfare limit successfully adjusted for ${staffMember.full_name || staffMember.username}`});
-    } catch (e) {
-      console.error(e);
-      toast.error('Failed to adjust welfare limit.');
-    }
-  };
-
   const renderContent = () => {
     switch (activeTab) {
       case 'portal':
@@ -133,7 +100,7 @@ const Welfare: React.FC = () => {
                       <p className="text-xl font-black">UGX {(profile?.welfare_spent || (profile as any)?.welfare_used_ytd || 0).toLocaleString()}</p>
                     </div>
                     <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
-                      <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1">Welfare Balance</p>
+                      <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1">Remaining benefit limit</p>
                       <p className="text-xl font-black text-emerald-300">UGX {((profile?.welfare_limit || 50000) - (profile?.welfare_spent || (profile as any)?.welfare_used_ytd || 0)).toLocaleString()}</p>
                     </div>
                   </div>
@@ -200,117 +167,26 @@ const Welfare: React.FC = () => {
       case 'performance': return <AppraisalTab />;
       case 'welfare_log' as any:
         return <WelfareLogTab staffId={profile?.id || profile?.uid || ''} welfare={welfare} />;
-      case 'admin_welfare':
       case 'admin_csr':
         return (
           <div className="space-y-6">
-            {activeTab === 'admin_welfare' && (
-              <div className="bg-white rounded-[32px] border border-zinc-200 shadow-sm p-6 space-y-6">
-                <div>
-                  <h3 className="text-lg font-black text-zinc-900 uppercase tracking-tight">Staff Welfare Allocations</h3>
-                  <p className="text-zinc-500 text-xs font-medium">Assign and manage welfare balances for staff members. Allocating limits will withdraw funds from the HQ Petty Cash balance.</p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {staff.map((s) => {
-                    const limit = s.welfare_limit || 50000;
-                    const spent = s.welfare_spent || 0;
-                    const balance = limit - spent;
-                    
-                    return (
-                      <div key={s.id} className="p-5 bg-zinc-50 border border-zinc-200 rounded-3xl space-y-4">
-                        <div>
-                          <p className="font-bold text-sm text-zinc-900">{s.full_name || s.username}</p>
-                          <p className="text-[10px] text-zinc-400 font-mono">ROLE: {s.role}</p>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2 text-center text-xs font-sans">
-                          <div className="p-2 bg-white rounded-xl border border-zinc-100">
-                            <p className="text-[8px] font-black text-zinc-400 uppercase tracking-wider mb-0.5">Limit</p>
-                            <p className="font-bold text-zinc-800">UGX {limit.toLocaleString()}</p>
-                          </div>
-                          <div className="p-2 bg-white rounded-xl border border-zinc-100">
-                            <p className="text-[8px] font-black text-zinc-400 uppercase tracking-wider mb-0.5">Spent</p>
-                            <p className="font-bold text-zinc-850">UGX {spent.toLocaleString()}</p>
-                          </div>
-                          <div className="p-2 bg-emerald-50 rounded-xl border border-emerald-100">
-                            <p className="text-[8px] font-black text-emerald-600 uppercase tracking-wider mb-0.5">Balance</p>
-                            <p className="font-bold text-emerald-700">UGX {balance.toLocaleString()}</p>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => {
-                            const newLimit = window.prompt(`Set new Welfare Limit for ${s.full_name || s.username}:`, limit.toString());
-                            if (newLimit !== null) {
-                              const val = parseFloat(newLimit);
-                              if (!isNaN(val) && val >= 0) {
-                                handleUpdateWelfareLimit(s, val);
-                              } else {
-                                toast.error('Invalid limit amount entered.');
-                              }
-                            }
-                          }}
-                          className="w-full py-2.5 bg-zinc-900 hover:bg-zinc-850 text-white rounded-xl font-bold uppercase text-[9px] tracking-wider transition-all"
-                        >
-                          Adjust Limit
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
             <div className="bg-white rounded-[32px] border border-zinc-200 shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-zinc-50/50 border-b border-zinc-100">
                     <th className="px-6 py-4 text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em]">
-                      {activeTab === 'admin_welfare' ? 'Staff & Type' : 'Project & Description'}
+                      Project & Description
                     </th>
                     <th className="px-6 py-4 text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em]">
-                      {activeTab === 'admin_welfare' ? 'Amount' : 'Budget'}
+                      Budget
                     </th>
                     <th className="px-6 py-4 text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em]">Status</th>
                     <th className="px-6 py-4 text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em] text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {activeTab === 'admin_welfare' ? (
-                    welfare.map((item) => (
-                      <tr key={item.id} className="hover:bg-zinc-50/50 transition-colors">
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="h-10 w-10 bg-purple-50 text-purple-600 rounded-xl flex items-center justify-center">
-                              <Gift size={20} />
-                            </div>
-                            <div>
-                              <p className="font-bold text-zinc-900">{staff.find(s => s.uid === item.staffId)?.full_name || 'Unknown'}</p>
-                              <p className="text-[10px] font-black text-zinc-400 uppercase tracking-wider">{item.type}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 font-bold text-zinc-900">UGX {item.amount.toLocaleString()}</td>
-                        <td className="px-6 py-4">
-                          <span className={cn(
-                            "px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider",
-                            item.status === 'approved' ? "bg-emerald-50 text-emerald-600" : 
-                            item.status === 'pending' ? "bg-amber-50 text-amber-600" : 
-                            "bg-red-50 text-red-600"
-                          )}>
-                            {item.status}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <button onClick={() => { setEditingItem(item); setIsModalOpen(true); }} className="p-2 text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-all"><Edit2 size={16} /></button>
-                            <button onClick={() => handleDelete('welfare', item.id)} className="p-2 text-zinc-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"><Trash2 size={16} /></button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    csr.map((item) => (
+                  {csr.map((item) => (
                       <tr key={item.id} className="hover:bg-zinc-50/50 transition-colors">
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
@@ -341,8 +217,7 @@ const Welfare: React.FC = () => {
                           </div>
                         </td>
                       </tr>
-                    ))
-                  )}
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -361,7 +236,7 @@ const Welfare: React.FC = () => {
           <h1 className="text-3xl font-black text-zinc-900 tracking-tight uppercase">Welfare Portal</h1>
           <p className="text-zinc-500 text-sm font-medium">Employee self-service and community engagement.</p>
         </div>
-        {(activeTab === 'admin_welfare' || activeTab === 'admin_csr') && (
+        {activeTab === 'admin_csr' && (
           <button 
             onClick={() => {
               setEditingItem(null);
@@ -370,7 +245,7 @@ const Welfare: React.FC = () => {
             className="bg-zinc-900 hover:bg-zinc-800 text-white px-6 py-3 rounded-2xl font-bold transition-all flex items-center gap-2 w-fit shadow-lg shadow-zinc-900/20 uppercase text-xs tracking-widest"
           >
             <Plus size={20} />
-            Add {activeTab === 'admin_welfare' ? 'Welfare Entry' : 'CSR Project'}
+            Add CSR Project
           </button>
         )}
       </div>
@@ -451,16 +326,6 @@ const Welfare: React.FC = () => {
           <>
             <div className="w-px h-4 bg-zinc-200 mx-1" />
             <button 
-              onClick={() => setActiveTab('admin_welfare')}
-              className={cn(
-                "flex items-center gap-2 px-4 py-2 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest",
-                activeTab === 'admin_welfare' ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:bg-white/50"
-              )}
-            >
-              <HandHeart size={14} />
-              Admin Welfare
-            </button>
-            <button 
               onClick={() => setActiveTab('admin_csr')}
               className={cn(
                 "flex items-center gap-2 px-4 py-2 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest",
@@ -479,9 +344,9 @@ const Welfare: React.FC = () => {
         {renderContent()}
       </div>
 
-      {isModalOpen && (activeTab === 'admin_welfare' || activeTab === 'admin_csr') && (
+      {isModalOpen && activeTab === 'admin_csr' && (
         <WelfareModal 
-          type={activeTab === 'admin_welfare' ? 'welfare' : 'csr'}
+          type="csr"
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
           item={editingItem}
@@ -494,13 +359,13 @@ const Welfare: React.FC = () => {
 
 const WelfareModal: React.FC<{ type: string; isOpen: boolean; onClose: () => void; item: any; staff: Staff[] }> = ({ type, isOpen, onClose, item, staff }) => {
   const { profile } = useAuth();
-  const [formData, setFormData] = useState<any>(item || { status: type === 'welfare' ? 'pending' : 'planned' });
+  const [formData, setFormData] = useState<any>(item || { status: 'planned' });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile?.tenantId) return;
 
-    const collection = type === 'welfare' ? 'welfare' : 'csr';
+    const collection = 'csr';
     
     try {
       if (item?.id) {
@@ -524,7 +389,7 @@ const WelfareModal: React.FC<{ type: string; isOpen: boolean; onClose: () => voi
       <div className="bg-white w-full max-w-2xl rounded-[32px] shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
         <div className="px-8 py-6 border-b border-zinc-100 flex items-center justify-between bg-zinc-50/50">
           <h2 className="text-xl font-black text-zinc-900 uppercase tracking-tight">
-            {item ? 'Edit' : 'Add New'} {type === 'welfare' ? 'Welfare Entry' : 'CSR Project'}
+            {item ? 'Edit' : 'Add New'} CSR Project
           </h2>
           <button onClick={onClose} className="text-zinc-400 hover:text-zinc-600 transition-colors">
             <X size={24} />
@@ -533,39 +398,6 @@ const WelfareModal: React.FC<{ type: string; isOpen: boolean; onClose: () => voi
         
         <form onSubmit={handleSubmit} className="p-8 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {type === 'welfare' && (
-              <>
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-700 uppercase tracking-wider">Staff Member *</label>
-                  <select required className="w-full px-4 py-2 bg-zinc-50 border border-zinc-200 rounded-xl" value={formData.staffId || ''} onChange={(e) => setFormData({ ...formData, staffId: e.target.value })}>
-                    <option value="">Select Staff...</option>
-                    {staff.map(s => <option key={s.uid} value={s.uid}>{s.full_name}</option>)}
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-700 uppercase tracking-wider">Type</label>
-                  <select className="w-full px-4 py-2 bg-zinc-50 border border-zinc-200 rounded-xl" value={formData.type || ''} onChange={(e) => setFormData({ ...formData, type: e.target.value })}>
-                    <option value="medical">Medical</option>
-                    <option value="bonus">Bonus</option>
-                    <option value="advance">Advance</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-700 uppercase tracking-wider">Amount (UGX)</label>
-                  <input type="number" className="w-full px-4 py-2 bg-zinc-50 border border-zinc-200 rounded-xl" value={formData.amount || ''} onChange={(e) => setFormData({ ...formData, amount: Number(e.target.value) })} />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-700 uppercase tracking-wider">Status</label>
-                  <select className="w-full px-4 py-2 bg-zinc-50 border border-zinc-200 rounded-xl" value={formData.status || 'pending'} onChange={(e) => setFormData({ ...formData, status: e.target.value })}>
-                    <option value="pending">Pending</option>
-                    <option value="approved">Approved</option>
-                    <option value="rejected">Rejected</option>
-                  </select>
-                </div>
-              </>
-            )}
-
             {type === 'csr' && (
               <>
                 <div className="space-y-2">
@@ -594,7 +426,7 @@ const WelfareModal: React.FC<{ type: string; isOpen: boolean; onClose: () => voi
 
           <div className="space-y-2">
             <label className="text-xs font-bold text-zinc-700 uppercase tracking-wider">Description / Notes</label>
-            <textarea className="w-full px-4 py-2 bg-zinc-50 border border-zinc-200 rounded-xl resize-none" rows={2} value={formData.description || formData.notes || ''} onChange={(e) => setFormData({ ...formData, [type === 'csr' ? 'description' : 'notes']: e.target.value })} />
+            <textarea className="w-full px-4 py-2 bg-zinc-50 border border-zinc-200 rounded-xl resize-none" rows={2} value={formData.description || formData.notes || ''} onChange={(e) => setFormData({ ...formData, description: e.target.value })} />
           </div>
 
           <div className="flex justify-end gap-3 pt-4">
