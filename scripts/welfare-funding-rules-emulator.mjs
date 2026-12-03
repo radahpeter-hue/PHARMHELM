@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {rejects} from 'node:assert/strict';
 import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
-import {doc,getDoc,setDoc,updateDoc,deleteDoc,runTransaction} from 'firebase/firestore';
+import {collection,doc,getAggregateFromServer,getDoc,getDocs,limit,query,setDoc,sum,updateDoc,deleteDoc,runTransaction,serverTimestamp,where} from 'firebase/firestore';
 import {requestWelfareFunding,approveWelfareFunding,issueWelfareFunding,receiveWelfareFunding,initializeWelfareAccount} from '../src/services/welfareFunding.ts';
 const env=await initializeTestEnvironment({projectId:'demo-welfare-funding',firestore:{rules:readFileSync(process.env.WELFARE_RULES_FILE||'firestore.rules','utf8')}});
 const tenant='martin',id='welfare_funding_acceptance_001';
@@ -11,7 +11,7 @@ try{
  await env.clearFirestore();
  await env.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore();
-  for(const [uid,role,scope] of [['recipient','HR Head','masaka'],['finance','Finance Head','masaka'],['officer','Finance Officer','masaka'],['ceo','CEO','masaka'],['outsider','Finance Head','elsewhere'],['cashier','Cashier','masaka'],['dispenser','Dispenser','masaka'],['pharmacist','Pharmacist','masaka'],['manager','Branch Manager','masaka'],['qa','QA Head','masaka'],['marketing','Marketing Head','masaka'],['it','IT Head','masaka']])
+  for(const [uid,role,scope] of [['recipient','HR Head','masaka'],['finance','Finance Head','masaka'],['officer','Finance Officer','masaka'],['ceo','CEO','masaka'],['outsider','Finance Head','elsewhere'],['wrongbranch','HR Head','gulu'],['cashier','Cashier','masaka'],['dispenser','Dispenser','masaka'],['pharmacist','Pharmacist','masaka'],['manager','Branch Manager','masaka'],['qa','QA Head','masaka'],['marketing','Marketing Head','masaka'],['it','IT Head','masaka']])
    await setDoc(reference(db,'staff',uid),{tenantId:uid==='outsider'?'foreign':tenant,role,active:true,status:'active',assigned_branches:[scope],branch_id:scope});
   await setDoc(reference(db,'branches','masaka'),{tenantId:tenant,status:'active'});
   await setDoc(reference(db,'system_settings',tenant),{tenantId:tenant,managementCashAccountControlV1:true});
@@ -19,7 +19,16 @@ try{
   await setDoc(reference(db,'welfareAllocations','historical'),{tenantId:tenant,amount:600000,staffId:'recipient'});
  });
  const recipient=env.authenticatedContext('recipient').firestore(),finance=env.authenticatedContext('finance').firestore(),officer=env.authenticatedContext('officer').firestore(),ceo=env.authenticatedContext('ceo').firestore(),outsider=env.authenticatedContext('outsider').firestore();
+ const ordinary=reference(finance,'petty_cash_requisitions','ordinary_requisition_001');
+ const ordinaryIssue=reference(finance,'petty_cash_issues','ordinary_issue_001');
+ await setDoc(ordinary,{tenantId:tenant,branch_id:'masaka',status:'pending',amount_requested:1000});
+ await updateDoc(ordinary,{status:'finance_approved'});
+ await assertFails(updateDoc(ordinary,{fundingPurpose:'welfare_funding_v1'}));
+ await setDoc(ordinaryIssue,{tenantId:tenant,requisition_id:ordinary.id,status:'pending',amount:1000});
+ await updateDoc(ordinaryIssue,{status:'completed'});
+ await deleteDoc(reference(ceo,'petty_cash_issues',ordinaryIssue.id));
  const request={tenantId:tenant,branchId:'masaka',branchName:'Masaka',actorId:'recipient',amountUGX:1000000,justification:'Welfare funding for staff',requestId:id};
+ await rejects(requestWelfareFunding({...request,actorId:'wrongbranch',requestId:'welfare_wrong_branch_001'},env.authenticatedContext('wrongbranch').firestore()));
  for(const role of ['cashier','dispenser','pharmacist','manager','qa','marketing','it']){
   const actor=env.authenticatedContext(role).firestore();
   await rejects(requestWelfareFunding({...request,actorId:role,requestId:'welfare_denied_'+role+'_001'},actor));
@@ -30,6 +39,9 @@ try{
  await rejects(requestWelfareFunding({...request,justification:'x'},recipient));
  const created=await requestWelfareFunding(request,recipient);
  if(created.replayed)throw Error('First request replayed.');
+ const visible=await getDocs(query(collection(recipient,'petty_cash_requisitions'),where('tenantId','==',tenant),where('fundingPurpose','==','welfare_funding_v1'),limit(51)));
+ if(!visible.docs.some(row=>row.id===id))throw Error('Authorized Welfare operator cannot view funding requests.');
+ if((await getDoc(reference(recipient,'finance_payment_accounts',accountId))).data().balanceUGX!==2000000)throw Error('Authorized Welfare operator cannot read the source account.');
  if(!(await requestWelfareFunding(request,recipient)).replayed)throw Error('Request retry did not replay.');
  await rejects(requestWelfareFunding({...request,amountUGX:999999},recipient));
  await assertFails(updateDoc(reference(finance,'petty_cash_requisitions',id),{fundingPurpose:'ordinary'}));
@@ -42,20 +54,43 @@ try{
  await rejects(receiveWelfareFunding({tenantId:tenant,requestId:id,actorId:'recipient'},recipient));
  await approveWelfareFunding({tenantId:tenant,requestId:id,actorId:'finance',stage:'finance'},finance);
  await approveWelfareFunding({tenantId:tenant,requestId:id,actorId:'ceo',stage:'ceo'},ceo);
+ if((await getDoc(reference(finance,'petty_cash_issues','welfare_issue_'+id))).exists())throw Error('Welfare approval created an extra issue document.');
  const source=()=>getDoc(reference(finance,'finance_payment_accounts',accountId));
  const welfare=()=>getDoc(reference(finance,'finance_payment_accounts',welfareId));
  if((await source()).data().balanceUGX!==2000000||(await welfare()).data().balanceUGX!==0)throw Error('Approval posted cash.');
  await rejects(issueWelfareFunding({tenantId:tenant,requestId:id,actorId:'recipient'},recipient));
- await issueWelfareFunding({tenantId:tenant,requestId:id,actorId:'finance'},finance);
+ const officerSession2=env.authenticatedContext('officer').firestore();
+ const sameIssue=await Promise.allSettled([officer,officerSession2].map(database=>issueWelfareFunding({tenantId:tenant,requestId:id,actorId:'officer'},database)));
+ if(sameIssue.some(result=>result.status==='rejected')||sameIssue.filter(result=>result.status==='fulfilled'&&!result.value.replayed).length!==1)throw Error('Concurrent issue did not post exactly once.');
+ if((await getDoc(reference(finance,'petty_cash_issues','welfare_issue_'+id))).exists())throw Error('Welfare issue created an extra issue document.');
  if((await source()).data().balanceUGX!==1000000||(await welfare()).data().balanceUGX!==0)throw Error('Issue balances wrong.');
- if(!(await issueWelfareFunding({tenantId:tenant,requestId:id,actorId:'finance'},finance)).replayed)throw Error('Issue retry did not replay.');
+ if(!(await issueWelfareFunding({tenantId:tenant,requestId:id,actorId:'officer'},officer)).replayed)throw Error('Issue retry did not replay.');
+ await rejects(issueWelfareFunding({tenantId:tenant,requestId:id,actorId:'finance'},finance));
  await rejects(receiveWelfareFunding({tenantId:tenant,requestId:id,actorId:'finance'},finance));
+ const receiptRef=reference(finance,'petty_cash_ledger','welfare_receipt_'+id);
+ const rawReceipt=(database,actor)=>runTransaction(database,async tx=>{
+  const req=reference(database,'petty_cash_requisitions',id),account=reference(database,'finance_payment_accounts',welfareId);
+  const source=reference(database,'petty_cash_ledger','welfare_issue_'+id),receipt=reference(database,'petty_cash_ledger','welfare_receipt_'+id);
+  const [r,a]=await Promise.all([tx.get(req),tx.get(account)]);
+  const now=serverTimestamp();
+  tx.set(receipt,{tenantId:tenant,amount:1000000,type:'incoming',accountDeltaUGX:1000000,accountDocumentId:welfareId,source:'Welfare funding received',reference_number:'WFR-'+id,requisitionId:id,issueId:source.id,sourceMovementId:source.id,excludeFromOpexRollup:true,fundingPurpose:'welfare_funding_v1',postedBy:actor,date:new Date().toISOString().slice(0,10),createdAt:now,updatedAt:now});
+  tx.update(account,{balanceUGX:a.data().balanceUGX+1000000,lastPostingId:receipt.id,updatedAt:now});
+  tx.update(req,{status:'received',received_by:actor,received_at:now,receiptMovementId:receipt.id});
+ });
+ await assertFails(rawReceipt(finance,'finance'));
+ await assertFails(updateDoc(reference(finance,'petty_cash_requisitions',id),{recipient_uid:'finance'}));
+ await assertFails(updateDoc(reference(finance,'petty_cash_requisitions',id),{status:'received',received_by:'finance',received_at:serverTimestamp(),receiptMovementId:receiptRef.id}));
+ await assertFails(updateDoc(reference(recipient,'finance_payment_accounts',welfareId),{balanceUGX:1000000,lastPostingId:receiptRef.id,updatedAt:serverTimestamp()}));
+ await assertFails(setDoc(receiptRef,{tenantId:tenant,amount:1000000,type:'incoming',accountDeltaUGX:1000000,accountDocumentId:welfareId,source:'Welfare funding received',reference_number:'WFR-'+id,requisitionId:id,issueId:'welfare_issue_'+id,sourceMovementId:'welfare_issue_'+id,excludeFromOpexRollup:true,fundingPurpose:'welfare_funding_v1',postedBy:'finance',date:new Date().toISOString().slice(0,10),createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
  await receiveWelfareFunding({tenantId:tenant,requestId:id,actorId:'recipient'},recipient);
+ const receivedQuery=query(collection(recipient,'petty_cash_requisitions'),where('tenantId','==',tenant),where('fundingPurpose','==','welfare_funding_v1'),where('status','==','received'),where('requisition_date','>=','2020-01-01'));
+ if((await getAggregateFromServer(receivedQuery,{amount:sum('amount_requested')})).data().amount!==1000000)throw Error('Period funding aggregation is wrong.');
  if((await source()).data().balanceUGX!==1000000||(await welfare()).data().balanceUGX!==1000000)throw Error('Receipt balances wrong.');
  if(!(await receiveWelfareFunding({tenantId:tenant,requestId:id,actorId:'recipient'},recipient)).replayed)throw Error('Receipt retry did not replay.');
  await assertFails(updateDoc(reference(recipient,'petty_cash_ledger','welfare_receipt_'+id),{amount:2000000}));
  await assertFails(deleteDoc(reference(finance,'petty_cash_ledger','welfare_issue_'+id)));
  await assertFails(setDoc(reference(finance,'petty_cash_ledger','welfare_issue_forged'),{tenantId:tenant,accountDocumentId:accountId,amount:1000000,type:'outgoing',accountDeltaUGX:-1000000,postedBy:'finance',fundingPurpose:'welfare_funding_v1'}));
+ await assertFails(setDoc(reference(finance,'petty_cash_issues','welfare_issue_fake'),{tenantId:tenant,status:'pending'}));
  await assertFails(updateDoc(reference(outsider,'finance_payment_accounts',welfareId),{balanceUGX:2000000}));
  if((await getDoc(reference(finance,'welfareAllocations','historical'))).data().amount!==600000)throw Error('Historical Welfare changed.');
  const second='welfare_funding_competing_002',third='welfare_funding_competing_003';

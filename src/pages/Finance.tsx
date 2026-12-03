@@ -6,9 +6,7 @@ import { capturePosShift } from '../utils/posShiftAttribution';
 import { CreditReceivablesRegister } from '../components/finance/CreditReceivablesPortfolio';
 import { approveBranchExpense, postBranchExpensePayment } from '../services/branchExpensePayment';
 import {useManagementPaymentAccounts} from '../components/finance/ManagementPaymentAccounts';
-import {TreasuryWelfareRecords,useTreasuryWelfareEvidence} from '../components/finance/TreasuryWelfareRecords';
-import {WelfareFundingPanel} from '../components/finance/WelfareFundingPanel';
-import {approveWelfareFunding,issueWelfareFunding,receiveWelfareFunding,WELFARE_FUNDING} from '../services/welfareFunding';
+import {WELFARE_FUNDING} from '../services/welfareFunding';
 import { EodLegacyShiftReview } from '../components/finance/EodLegacyShiftReview';
 import { withVerifiedLegacyShifts } from '../utils/eodLegacyEvidence';
 import type { LegacyShiftEvidence } from '../services/eodLegacyShiftService';
@@ -1169,10 +1167,10 @@ const BranchPettyCash: React.FC = () => {
     if (profile?.tenantId && activeBranchId) {
       const unsubStaff = firestoreService.subscribeToCollection<Staff>('staff', profile.tenantId, setReportStaff, { includeStaffAliases: true });
       const unsubReqs = firestoreService.subscribeToCollection<PettyCashRequisition>('petty_cash_requisitions', profile.tenantId, (data) => {
-        setRequisitions(data.filter(r => r.branch_id === activeBranchId).sort((a, b) => new Date(b.requisition_date).getTime() - new Date(a.requisition_date).getTime()));
+        setRequisitions(data.filter(r => r.branch_id === activeBranchId && r.fundingPurpose!==WELFARE_FUNDING).sort((a, b) => new Date(b.requisition_date).getTime() - new Date(a.requisition_date).getTime()));
       });
       const unsubIssues = firestoreService.subscribeToCollection<PettyCashIssue>('petty_cash_issues', profile.tenantId, (data) => {
-        setIssues(data.filter(i => i.branch_id === activeBranchId).sort((a, b) => new Date(b.issue_date).getTime() - new Date(a.issue_date).getTime()));
+        setIssues(data.filter(i => i.branch_id === activeBranchId && i.fundingPurpose!==WELFARE_FUNDING).sort((a, b) => new Date(b.issue_date).getTime() - new Date(a.issue_date).getTime()));
       });
       const unsubExpenses = firestoreService.subscribeToCollection<BranchExpense>('branch_expenses', profile.tenantId, (data) => {
         setExpenses(data.filter(e => e.branch_id === activeBranchId && e.payment_method === 'Petty Cash'));
@@ -1213,11 +1211,6 @@ const BranchPettyCash: React.FC = () => {
 
   const handleAcceptIssue = async (issue: PettyCashIssue) => {
     try {
-      if(issue.fundingPurpose===WELFARE_FUNDING){
-        if(!profile?.tenantId||!issue.requisition_id||issue.recipient_uid!==profile.uid)throw Error('Only the designated recipient may confirm Welfare funding.');
-        await receiveWelfareFunding({tenantId:profile.tenantId,requestId:issue.requisition_id,actorId:profile.uid});
-        toast.success('Welfare funding received');return;
-      }
       await firestoreService.updateDocument('petty_cash_issues', issue.id, {
         status: 'received',
         received_by: profile?.uid,
@@ -2183,7 +2176,7 @@ const OldGlobalExpenseLedger: React.FC = () => {
 };
 
 const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ settings }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'invoices' | 'management_expenses' | 'global_expenses' | 'profitability' | 'branch_profitability' | 'credit_ledger' | 'oversight' | 'inbox' | 'petty_cash' | 'tax_engine' | 'welfare'>('invoices');
+  const [activeSubTab, setActiveSubTab] = useState<'invoices' | 'management_expenses' | 'global_expenses' | 'profitability' | 'branch_profitability' | 'credit_ledger' | 'oversight' | 'inbox' | 'petty_cash' | 'tax_engine'>('invoices');
   const { tenant } = useTenant();
 
   const tabs = [
@@ -2196,7 +2189,6 @@ const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ sett
     { id: 'petty_cash', label: 'Petty Cash', icon: Wallet },
     { id: 'tax_engine', label: 'Tax Engine', icon: Sliders, hidden: !settings?.taxEngineEnabled },
     { id: 'oversight', label: 'Cash & Banking', icon: Building2 },
-    { id: 'welfare', label: 'Welfare Management', icon: Users },
     { id: 'inbox', label: 'Reconciliation Inbox', icon: History },
   ].filter(t => !t.hidden);
 
@@ -2230,27 +2222,10 @@ const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ sett
         {activeSubTab === 'petty_cash' && <PettyCashManagement />}
         {activeSubTab === 'tax_engine' && <TaxEngine />}
         {activeSubTab === 'oversight' && <CashBankingOversight />}
-        {activeSubTab === 'welfare' && <WelfareManagement />}
         {activeSubTab === 'inbox' && <ReconciliationInbox />}
       </div>
     </div>
   );
-};
-
-const WelfareManagement: React.FC = () => {
-  const {profile,hasPermission} = useAuth();
-  if (!profile?.tenantId || !hasPermission('finance','view')) return <p role="alert">Finance access is required.</p>;
-  return <WelfareManagementRecords key={profile.tenantId} tenantId={profile.tenantId}/>;
-};
-
-const WelfareManagementRecords: React.FC<{tenantId:string}> = ({tenantId}) => {
-  const [revision,setRevision] = useState(0);
-  const evidence = useTreasuryWelfareEvidence(tenantId,revision);
-  return <div className="min-w-0 space-y-3">
-    <button className="min-h-11 rounded-xl border border-emerald-700 px-3 text-sm font-semibold text-emerald-800" onClick={()=>setRevision(value=>value+1)}>Refresh Welfare records</button>
-    <WelfareFundingPanel/>
-    <TreasuryWelfareRecords evidence={evidence} title="Welfare Management"/>
-  </div>;
 };
 
 const OldTaxManagement: React.FC<{ settings: SystemSettings | null }> = ({ settings }) => {
@@ -2679,10 +2654,10 @@ const PettyCashManagement: React.FC = () => {
         setLedger(data.filter(row => belongsToManagementPettyCash(profile.tenantId, row)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
       });
       firestoreService.subscribeToCollection<PettyCashRequisition>('petty_cash_requisitions', profile.tenantId, (data) => {
-        setRequisitions(data.sort((a, b) => new Date(b.requisition_date).getTime() - new Date(a.requisition_date).getTime()));
+        setRequisitions(data.filter(r=>r.fundingPurpose!==WELFARE_FUNDING).sort((a, b) => new Date(b.requisition_date).getTime() - new Date(a.requisition_date).getTime()));
       });
       firestoreService.subscribeToCollection<PettyCashIssue>('petty_cash_issues', profile.tenantId, (data) => {
-        setIssues(data.sort((a, b) => new Date(b.issue_date).getTime() - new Date(a.issue_date).getTime()));
+        setIssues(data.filter(i=>i.fundingPurpose!==WELFARE_FUNDING).sort((a, b) => new Date(b.issue_date).getTime() - new Date(a.issue_date).getTime()));
       });
       firestoreService.subscribeToCollection<Branch>('branches', profile.tenantId, setBranches);
     }
@@ -2705,11 +2680,6 @@ const PettyCashManagement: React.FC = () => {
 
   const handleApproveFinance = async (reqId: string) => {
     try {
-      const welfare=requisitions.find(r=>r.id===reqId&&r.fundingPurpose===WELFARE_FUNDING);
-      if(welfare){
-        await approveWelfareFunding({tenantId:welfare.tenantId,requestId:reqId,actorId:profile!.uid,stage:'finance'});
-        toast.success('Finance approved');return;
-      }
       await firestoreService.updateDocument('petty_cash_requisitions', reqId, { 
         status: 'finance_approved',
         finance_approval_by: profile?.uid,
@@ -2723,11 +2693,6 @@ const PettyCashManagement: React.FC = () => {
 
   const handleApproveCEO = async (reqId: string) => {
     try {
-      const welfare=requisitions.find(r=>r.id===reqId&&r.fundingPurpose===WELFARE_FUNDING);
-      if(welfare){
-        await approveWelfareFunding({tenantId:welfare.tenantId,requestId:reqId,actorId:profile!.uid,stage:'ceo'});
-        toast.success('CEO approved and issue form generated');return;
-      }
       await firestoreService.updateDocument('petty_cash_requisitions', reqId, { 
         status: 'approved', // Both approved
         ceo_approval_by: profile?.uid,
@@ -2760,11 +2725,6 @@ const PettyCashManagement: React.FC = () => {
 
   const handleReject = async (reqId: string) => {
     try {
-      const welfare=requisitions.find(r=>r.id===reqId&&r.fundingPurpose===WELFARE_FUNDING);
-      if(welfare){
-        await approveWelfareFunding({tenantId:welfare.tenantId,requestId:reqId,actorId:profile!.uid,stage:'reject'});
-        toast.success('Requisition rejected');return;
-      }
       await firestoreService.updateDocument('petty_cash_requisitions', reqId, { status: 'rejected' });
       toast.success('Requisition rejected');
     } catch (error) {
@@ -2773,11 +2733,6 @@ const PettyCashManagement: React.FC = () => {
   };
 
   const handleCompleteIssue = async (issue: PettyCashIssue) => {
-    if(issue.fundingPurpose===WELFARE_FUNDING){
-      try{await issueWelfareFunding({tenantId:issue.tenantId,requestId:issue.requisition_id,actorId:profile!.uid});toast.success('Welfare funding issued into transit');setSelectedIssue(null);}
-      catch(e){toast.error(e instanceof Error?e.message:'Welfare funding issue failed.');}
-      return;
-    }
     if (balance < issue.amount) {
       toast.error('Insufficient petty cash balance');
       return;
@@ -2917,7 +2872,7 @@ const PettyCashManagement: React.FC = () => {
                     <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-1">Status: {(req.status || '').replace('_', ' ')}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {statusLower === 'pending' && (req.fundingPurpose!==WELFARE_FUNDING||req.logged_by!==profile?.uid) && hasAnyRole(profile, ['Finance Head', 'owner', 'CEO', 'CEO / MD']) && (
+                    {statusLower === 'pending' && hasAnyRole(profile, ['Finance Head', 'owner', 'CEO', 'CEO / MD']) && (
                       <>
                         <button 
                           onClick={() => handleApproveFinance(req.id)}
@@ -2933,7 +2888,7 @@ const PettyCashManagement: React.FC = () => {
                         </button>
                       </>
                     )}
-                    {statusLower === 'finance_approved' && (req.fundingPurpose!==WELFARE_FUNDING||req.logged_by!==profile?.uid) && (
+                    {statusLower === 'finance_approved' && (
                       ['CEO', 'CEO / MD', 'owner', 'admin'].includes(profile?.role || '') ||
                       (profile?.secondaryRoles || []).some(r => ['CEO', 'CEO / MD', 'owner', 'admin'].includes(r))
                     ) && (
@@ -2993,12 +2948,12 @@ const PettyCashManagement: React.FC = () => {
                 <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Reference</p>
                 <p className="text-xs font-mono text-zinc-600">{issue.reference_number}</p>
               </div>
-              {issue.fundingPurpose!==WELFARE_FUNDING||hasAnyRole(profile,['Finance Head','Finance Officer','Accountant','owner','CEO','CEO / MD'])?<button
+              <button
                 onClick={() => handleCompleteIssue(issue)}
                 className="w-full py-2 bg-zinc-900 text-white rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-zinc-800 transition-all shadow-lg shadow-zinc-900/20"
               >
                 Complete Issue
-              </button>:<span className="text-xs text-zinc-600">Finance issue required</span>}
+              </button>
             </div>
           ))}
           {issues.filter(i => i.status === 'pending').length === 0 && (

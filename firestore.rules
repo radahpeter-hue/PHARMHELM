@@ -925,10 +925,8 @@ service cloud.firestore {
     function validWelfareMovement(id, data, before, after) {
       let requestId = data.requisitionId;
       let requisitionPath = /databases/$(database)/documents/petty_cash_requisitions/$(requestId);
-      let issuePath = /databases/$(database)/documents/petty_cash_issues/$(data.issueId);
       let req = get(requisitionPath).data;
       let next = getAfter(requisitionPath).data;
-      let issue = getAfter(issuePath).data;
       let receipt = id == 'welfare_receipt_' + requestId;
       return data.fundingPurpose == 'welfare_funding_v1'
         && (id == 'welfare_issue_' + requestId || receipt)
@@ -939,9 +937,8 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/petty_cash_ledger/$(id))
         && data.tenantId == req.tenantId && data.tenantId == before.tenantId
         && req.fundingPurpose == 'welfare_funding_v1'
-        && data.issueId == 'welfare_issue_' + requestId && issue.requisition_id == requestId
-        && issue.tenantId == req.tenantId && issue.fundingPurpose == req.fundingPurpose
-        && data.amount == req.amount_requested && data.amount == issue.amount
+        && data.issueId == 'welfare_issue_' + requestId
+        && data.amount == req.amount_requested
         && data.excludeFromOpexRollup == true && data.createdAt == request.time && data.updatedAt == request.time
         && data.accountDocumentId == before.tenantId + '_' + before.accountId
         && before.initialized && before.currency == 'UGX' && before.get('active',true)
@@ -953,13 +950,20 @@ service cloud.firestore {
             && data.reference_number == req.reference_number
             && data.sourceMovementId == 'welfare_issue_' + requestId
             && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.requisitionId == requestId
-            && req.status == 'issued' && next.status == 'received' && issue.status == 'received'
-            && issue.received_by == request.auth.uid && req.recipient_uid == request.auth.uid
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.amount == data.amount
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.fundingPurpose == data.fundingPurpose
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.tenantId == req.tenantId
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.accountDocumentId == req.tenantId + '_management_petty_cash'
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.accountDeltaUGX == -data.amount
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.postedBy == req.issued_by
+            && req.sourceMovementId == data.sourceMovementId
+            && req.status == 'issued' && next.status == 'received'
+            && next.received_by == request.auth.uid && req.recipient_uid == request.auth.uid
           : before.accountId == 'management_petty_cash' && data.type == 'outgoing'
             && data.accountDeltaUGX == -data.amount && data.source == 'Welfare funding in transit'
-            && data.reference_number == issue.reference_number && before.balanceUGX >= data.amount
-            && req.status == 'approved' && next.status == 'issued' && issue.status == 'completed'
-            && issue.issued_by == request.auth.uid && isFinance());
+            && data.reference_number == 'WFI-' + requestId && before.balanceUGX >= data.amount
+            && req.status == 'approved' && next.status == 'issued'
+            && next.issued_by == request.auth.uid && req.logged_by != request.auth.uid && isFinance());
     }
     function validManagementMovement(id, data, kind) {
       let accountPath = /databases/$(database)/documents/finance_payment_accounts/$(data.accountDocumentId);
@@ -2189,8 +2193,6 @@ service cloud.firestore {
           && data.reference_number == 'WFR-' + requisitionId && data.created_at == request.time;
       }
       function welfareUpdate(before, after) {
-        let issuePath = /databases/$(database)/documents/petty_cash_issues/$( 'welfare_issue_' + requisitionId);
-        let issue = getAfter(issuePath).data;
         let changes = after.diff(before).affectedKeys();
         return welfare(before) && welfare(after) && isTenantMember(before.tenantId)
           && (before.status == 'pending' && after.status == 'finance_approved'
@@ -2205,19 +2207,16 @@ service cloud.firestore {
               && isCEO() && before.logged_by != request.auth.uid
               && changes.hasOnly(['status','ceo_approval_by','ceo_approval_at'])
               && after.ceo_approval_by == request.auth.uid && after.ceo_approval_at == request.time
-              && !exists(issuePath) && issue.requisition_id == requisitionId && issue.status == 'pending'
             || before.status == 'approved' && after.status == 'issued'
               && isFinance() && before.logged_by != request.auth.uid
               && changes.hasOnly(['status','issued_by','issued_at','sourceMovementId'])
               && after.issued_by == request.auth.uid && after.issued_at == request.time
               && after.sourceMovementId == 'welfare_issue_' + requisitionId
-              && issue.status == 'completed' && issue.sourceMovementId == after.sourceMovementId
               && getAfter(/databases/$(database)/documents/petty_cash_ledger/$(after.sourceMovementId)).data.requisitionId == requisitionId
             || before.status == 'issued' && after.status == 'received'
               && changes.hasOnly(['status','received_by','received_at','receiptMovementId'])
               && before.recipient_uid == request.auth.uid && after.received_by == request.auth.uid
               && after.received_at == request.time && after.receiptMovementId == 'welfare_receipt_' + requisitionId
-              && issue.status == 'received' && issue.receiptMovementId == after.receiptMovementId
               && getAfter(/databases/$(database)/documents/petty_cash_ledger/$(after.receiptMovementId)).data.requisitionId == requisitionId);
       }
       allow create: if welfare(request.resource.data) ? welfareCreate(request.resource.data)
@@ -2228,47 +2227,8 @@ service cloud.firestore {
     }
     match /petty_cash_issues/{issueId} {
       function welfare(data) { return data.get('fundingPurpose','') == 'welfare_funding_v1'; }
-      function welfareIssueCreate(data) {
-        let requisitionPath = /databases/$(database)/documents/petty_cash_requisitions/$(data.requisition_id);
-        let req = get(requisitionPath).data;
-        let next = getAfter(requisitionPath).data;
-        return welfare(data) && issueId == 'welfare_issue_' + data.requisition_id
-          && exists(requisitionPath) && req.status == 'finance_approved'
-          && next.status == 'approved' && next.ceo_approval_by == request.auth.uid
-          && isCEO() && req.logged_by != request.auth.uid
-          && req.tenantId == data.tenantId && req.branch_id == data.branch_id
-          && req.branch_name == data.branch_name && req.amount_requested == data.amount
-          && req.recipient_uid == data.recipient_uid && req.fundingPurpose == data.fundingPurpose
-          && data.keys().hasOnly(['tenantId','requisition_id','branch_id','branch_name','amount',
-            'issue_date','reference_number','status','issued_by','issued_at','recipient_uid','fundingPurpose','created_at'])
-          && data.reference_number == 'WFI-' + data.requisition_id
-          && data.status == 'pending' && data.issued_by == '' && data.issued_at == null
-          && data.created_at == request.time;
-      }
-      function welfareIssueUpdate(before,after) {
-        let reqPath = /databases/$(database)/documents/petty_cash_requisitions/$(before.requisition_id);
-        let req = get(reqPath).data;
-        let next = getAfter(reqPath).data;
-        let changed = after.diff(before).affectedKeys();
-        return welfare(before) && welfare(after) && before.tenantId == req.tenantId
-          && (before.status == 'pending' && after.status == 'completed'
-            && isFinance() && req.logged_by != request.auth.uid
-            && req.status == 'approved' && next.status == 'issued'
-            && changed.hasOnly(['status','issued_by','issued_at','sourceMovementId'])
-            && after.issued_by == request.auth.uid && after.issued_at == request.time
-            && after.sourceMovementId == issueId
-            && getAfter(/databases/$(database)/documents/petty_cash_ledger/$(issueId)).data.requisitionId == before.requisition_id
-           || before.status == 'completed' && after.status == 'received'
-            && req.status == 'issued' && next.status == 'received'
-            && req.recipient_uid == request.auth.uid
-            && changed.hasOnly(['status','received_by','received_at','receiptMovementId'])
-            && after.received_by == request.auth.uid && after.received_at == request.time
-            && after.receiptMovementId == 'welfare_receipt_' + before.requisition_id
-            && getAfter(/databases/$(database)/documents/petty_cash_ledger/$(after.receiptMovementId)).data.requisitionId == before.requisition_id);
-      }
-      allow create: if welfare(request.resource.data) ? welfareIssueCreate(request.resource.data)
-        : isTenantMember(request.resource.data.tenantId) && !('fundingPurpose' in request.resource.data);
-      allow update: if welfare(resource.data) ? welfareIssueUpdate(resource.data,request.resource.data)
+      allow create: if !issueId.matches('^welfare_issue_.*') && isTenantMember(request.resource.data.tenantId) && !('fundingPurpose' in request.resource.data);
+      allow update: if welfare(resource.data) ? false
         : !welfare(request.resource.data) && isTenantMember(resource.data.tenantId)
           && resource.data.tenantId == request.resource.data.tenantId;
       allow delete: if !welfare(resource.data) && isAdmin() && isTenantMember(resource.data.tenantId);
