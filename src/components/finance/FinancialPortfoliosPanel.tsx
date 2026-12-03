@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {ArrowLeft,ArrowUpRight,Wallet,Smartphone,Landmark,CreditCard,Coins,Users,Plus,RefreshCw,ShieldCheck,AlertCircle,ArrowLeftRight,CalendarDays,ChevronRight} from 'lucide-react';
-import {collection,getDocs,query,where} from 'firebase/firestore';
+import {collection,getAggregateFromServer,getDocs,query,sum,where} from 'firebase/firestore';
 import {db} from '../../firebase';
 import {useAuth} from '../../contexts/AuthContext';
 import {canSettleSupplierInvoices} from '../../domain/finance/supplierPaymentPolicy';
@@ -19,6 +19,7 @@ import {TreasuryLedger} from './TreasuryLedger';
 import {TreasuryAccountControls,treasuryButton,treasuryField} from './TreasuryAccountControls';
 import {TreasuryTransferAction} from './TreasuryTransfers';
 import {TreasuryWelfareRecords,useTreasuryWelfareEvidence} from './TreasuryWelfareRecords';
+import {WELFARE_FUNDING} from '../../services/welfareFunding';
 
 import {TreasuryKpi, treasuryDateTime, treasuryGrid} from './TreasuryPresentation';
 
@@ -37,6 +38,16 @@ function TreasuryWorkspace(){
  const treasury=useManagementPaymentAccounts(true);
  const [branches,setBranches]=useState<Array<{id:string;name:string;active:boolean}>>([]),[items,setItems]=useState<FinancialPortfolio[]>([]);
  const [registryError,setRegistryError]=useState(''),[registryLoading,setRegistryLoading]=useState(true),[refresh,setRefresh]=useState(0);
+ const [transit,setTransit]=useState<number|null>(null);
+ useEffect(()=>{let live=true;setTransit(null);
+  if(!tenantId||treasury.loading)return;
+  getAggregateFromServer(query(collection(db,'petty_cash_requisitions'),
+   where('tenantId','==',tenantId),where('fundingPurpose','==',WELFARE_FUNDING),where('status','==','issued')),
+   {amount:sum('amount_requested')})
+   .then(result=>{if(live)setTransit(result.data().amount??0);})
+   .catch(()=>{if(live)setTransit(null);});
+  return()=>{live=false;};
+ },[tenantId,refresh,treasury.accounts,treasury.loading]);
  const welfareEvidence=useTreasuryWelfareEvidence(tenantId,refresh);
  const [bankTab,setBankTab]=useState('Unified Ledger');
  const [activityDate,setActivityDate]=useState('');
@@ -79,13 +90,12 @@ function TreasuryWorkspace(){
  const ledgerComplete=workspaceAccounts.length>0&&workspaceAccounts.every(a=>workspaceLedgers.some(l=>l.account.accountId===a.accountId));
  const heading=accountId?(selectedPortfolio?.name||selectedAccount?.name||accountId):(workspace==='bank'?'Bank Portfolio':current?.name)||customPortfolio?.name||'Global Treasury Overview';
  const open=(id:string)=>{setWorkspace(id);setAccountId('');setCreateOpen(false);setBankTab('Unified Ledger');setEntryId('');};
- const positionText=(id:string,balance:number|null)=>loading?'Loading…':error?'Balance unavailable':id==='credit'?credit.loading?'Loading…':credit.error?'Balance unavailable':'UGX '+credit.data!.totalOutstandingUGX.toLocaleString():id==='welfare'?'Reconciliation required':money(balance);
+ const positionText=(id:string,balance:number|null)=>loading?'Loading…':error?'Balance unavailable':id==='credit'?credit.loading?'Loading…':credit.error?'Balance unavailable':'UGX '+credit.data!.totalOutstandingUGX.toLocaleString():money(balance);
  const positions=model.positions.length?model.positions:DEFAULT_TREASURY_PORTFOLIOS.map(p=>({...p,balanceUGX:null,accounts:[],reason:''}));
  const statusFor=(id:string,balance:number|null)=>{
   if(loading||(id==='credit'&&credit.loading))return 'Loading';
   if(error)return 'Unavailable';
   if(id==='credit')return credit.data?'Non-cash receivables':'Unavailable';
-  if(id==='welfare')return 'Reconciliation required';
   return balance===null?'Reconciliation required':'Verified';
  };
  const statuses=positions.map(p=>statusFor(p.id,p.balanceUGX));
@@ -127,7 +137,9 @@ function TreasuryWorkspace(){
   {error&&<p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
   {!workspace?<>
    <div className={treasuryGrid}>
-    <TreasuryKpi title={model.liquid&&!model.liquid.complete?'Verified liquid cash (partial)':'Verified Liquid Cash'} value={loading?'Loading…':error||!model.liquid?.verifiedCount?'Unavailable':money(model.liquid.balanceUGX)} icon={Wallet} note={`${model.liquid?.verifiedCount||0} of 5 liquid categories reconciled`}/>
+    <TreasuryKpi title={model.liquid&&!model.liquid.complete?'Verified liquid cash (partial)':'Verified Liquid Cash'} value={loading?'Loading…':error||!model.liquid?.verifiedCount?'Unavailable':money(model.liquid.balanceUGX)} icon={Wallet} note={`${model.liquid?.verifiedCount||0} of 6 liquid categories reconciled; issued Welfare funding is excluded until receipt`}/>
+    <TreasuryKpi title="Welfare funds in transit" value={transit===null?'Unavailable':money(transit)} icon={ArrowLeftRight} note="Issued, awaiting recipient confirmation"/>
+    <TreasuryKpi title="Cash and funds in transit" value={!model.liquid?.complete||transit===null?'Unavailable':money(model.liquid.balanceUGX+transit)} icon={Wallet} note="Internal funding remains in organizational resources"/>
     <TreasuryKpi title="Credit Receivables" value={positionText('credit',null)} icon={CreditCard} tone="amber" note="Outstanding customer credit"/>
     <TreasuryKpi title="Pending Reconciliation" value={loading?'Loading…':error?'Unavailable':String(pending)} icon={AlertCircle} tone="red" note="Default portfolios requiring action"/>
     <TreasuryKpi title="Today’s Movements" value={ledgerPending&&!error?'Loading…':movementVerified&&Number.isSafeInteger(movementTotal)?money(movementTotal):'Unavailable'} icon={ArrowLeftRight} tone="blue" note="Gross inflows and outflows, including transfers"/>

@@ -18,6 +18,7 @@ import HRAdmin from './pages/HRAdmin';
 import Clients from './pages/Clients';
 import Logistics from './pages/Logistics';
 import Welfare from './pages/Welfare';
+import WelfareFunding from './pages/WelfareFunding';
 import Predictive from './pages/Predictive';
 import Analytics from './pages/Analytics';
 import Marketing from './pages/Marketing';
@@ -268,6 +269,7 @@ export default function App() {
         <Route path="/tenant/:tenantSlug/app/qa" element={<TenantProtectedRoute><PermissionProtectedRoute module="qa" requiredLevel="view"><QACompliance /></PermissionProtectedRoute></TenantProtectedRoute>} />
         <Route path="/tenant/:tenantSlug/app/hr" element={<TenantProtectedRoute><PermissionProtectedRoute module="hr" requiredLevel="view"><HRAdmin /></PermissionProtectedRoute></TenantProtectedRoute>} />
         <Route path="/tenant/:tenantSlug/app/welfare" element={<TenantProtectedRoute><PermissionProtectedRoute module="welfare" requiredLevel="view"><Welfare /></PermissionProtectedRoute></TenantProtectedRoute>} />
+        <Route path="/tenant/:tenantSlug/app/welfare-management" element={<TenantProtectedRoute><WelfareFunding /></TenantProtectedRoute>} />
         <Route path="/tenant/:tenantSlug/app/predictive" element={<TenantProtectedRoute><PermissionProtectedRoute module="predictive" requiredLevel="view"><Predictive /></PermissionProtectedRoute></TenantProtectedRoute>} />
         <Route path="/tenant/:tenantSlug/app/analytics" element={<TenantProtectedRoute><PermissionProtectedRoute module="analytics" requiredLevel="view"><Analytics /></PermissionProtectedRoute></TenantProtectedRoute>} />
         <Route path="/tenant/:tenantSlug/app/marketing" element={<TenantProtectedRoute><PermissionProtectedRoute module="marketing" requiredLevel="view"><Marketing /></PermissionProtectedRoute></TenantProtectedRoute>} />

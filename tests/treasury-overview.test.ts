@@ -9,7 +9,7 @@ const bank=defineFinancialPortfolio({tenantId,id:'bank_'+'a'.repeat(64),name:'Te
 const account=(id:string,value=100):ManagementPaymentAccount=>({id:tenantId+'_'+id,tenantId,accountId:id,portfolioId:id,name:id,kind:id.startsWith('system_branch_cash')||id.startsWith('system_petty_cash')||id==='management_petty_cash'?'petty_cash':'bank',currency:'UGX',initialized:true,balanceUGX:value,openingBalanceUGX:0,reconciliationReference:'VERIFIED-OPENING'});
 const accounts=['system_branch_cash_sales_b1','system_petty_cash_b1','system_mtn_mobile_money','system_airtel_mobile_money',bank.id,'management_petty_cash'].map(id=>account(id));
 const input={tenantId,branches:[{id:'b1'}],portfolios:[bank],accounts};
-test('Treasury presents seven categories and never creates accounts for credit or welfare',()=>{
+test('Treasury presents seven categories and does not invent a Welfare balance',()=>{
  const positions=treasuryPositions(input);
  assert.deepEqual(positions.map(p=>p.name),['Branch Cash Sales','Airtel Money','MTN Money','Bank','Credit Receivables','Petty Cash','Staff Welfare Fund']);
  assert.equal(DEFAULT_TREASURY_PORTFOLIOS.length,7);
@@ -20,7 +20,7 @@ test('Treasury presents seven categories and never creates accounts for credit o
 test('Treasury reports a partial verified subtotal and never makes absent accounts zero',()=>{
  const positions=treasuryPositions({...input,accounts:accounts.filter(a=>a.accountId!=='system_airtel_mobile_money')});
  assert.equal(positions.find(p=>p.id==='airtel')!.balanceUGX,null);
- assert.deepEqual(verifiedLiquidPosition(positions),{balanceUGX:400,verifiedCount:4,totalCount:5,complete:false});
+ assert.deepEqual(verifiedLiquidPosition(positions),{balanceUGX:400,verifiedCount:4,totalCount:6,complete:false});
  assert.equal(treasuryPositions({...input,branches:[{id:'b1'},{id:'b2'}]}).find(p=>p.id==='cash')!.balanceUGX,null);
 });
 test('Treasury includes only Management Cash in Petty Cash and excludes restricted custom funds',()=>{

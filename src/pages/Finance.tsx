@@ -6,7 +6,7 @@ import { capturePosShift } from '../utils/posShiftAttribution';
 import { CreditReceivablesRegister } from '../components/finance/CreditReceivablesPortfolio';
 import { approveBranchExpense, postBranchExpensePayment } from '../services/branchExpensePayment';
 import {useManagementPaymentAccounts} from '../components/finance/ManagementPaymentAccounts';
-import {TreasuryWelfareRecords,useTreasuryWelfareEvidence} from '../components/finance/TreasuryWelfareRecords';
+import {WELFARE_FUNDING} from '../services/welfareFunding';
 import { EodLegacyShiftReview } from '../components/finance/EodLegacyShiftReview';
 import { withVerifiedLegacyShifts } from '../utils/eodLegacyEvidence';
 import type { LegacyShiftEvidence } from '../services/eodLegacyShiftService';
@@ -1167,10 +1167,10 @@ const BranchPettyCash: React.FC = () => {
     if (profile?.tenantId && activeBranchId) {
       const unsubStaff = firestoreService.subscribeToCollection<Staff>('staff', profile.tenantId, setReportStaff, { includeStaffAliases: true });
       const unsubReqs = firestoreService.subscribeToCollection<PettyCashRequisition>('petty_cash_requisitions', profile.tenantId, (data) => {
-        setRequisitions(data.filter(r => r.branch_id === activeBranchId).sort((a, b) => new Date(b.requisition_date).getTime() - new Date(a.requisition_date).getTime()));
+        setRequisitions(data.filter(r => r.branch_id === activeBranchId && r.fundingPurpose!==WELFARE_FUNDING).sort((a, b) => new Date(b.requisition_date).getTime() - new Date(a.requisition_date).getTime()));
       });
       const unsubIssues = firestoreService.subscribeToCollection<PettyCashIssue>('petty_cash_issues', profile.tenantId, (data) => {
-        setIssues(data.filter(i => i.branch_id === activeBranchId).sort((a, b) => new Date(b.issue_date).getTime() - new Date(a.issue_date).getTime()));
+        setIssues(data.filter(i => i.branch_id === activeBranchId && i.fundingPurpose!==WELFARE_FUNDING).sort((a, b) => new Date(b.issue_date).getTime() - new Date(a.issue_date).getTime()));
       });
       const unsubExpenses = firestoreService.subscribeToCollection<BranchExpense>('branch_expenses', profile.tenantId, (data) => {
         setExpenses(data.filter(e => e.branch_id === activeBranchId && e.payment_method === 'Petty Cash'));
@@ -1286,7 +1286,7 @@ const BranchPettyCash: React.FC = () => {
                   <p className="text-[10px] text-blue-600 font-bold uppercase tracking-wider">Ref: {issue.reference_number}</p>
                   <p className="text-xs text-blue-500 mt-1">Issued on {new Date(issue.issue_date).toLocaleDateString()}</p>
                 </div>
-                {issue.status === 'received' ? <span className="text-xs text-emerald-700">Received</span> : <button
+                {issue.status === 'received' ? <span className="text-xs text-emerald-700">Received</span> : issue.fundingPurpose===WELFARE_FUNDING&&(issue.recipient_uid!==profile?.uid||issue.status!=='completed') ? <span className="text-xs text-zinc-600">{issue.status==='completed'?'Awaiting designated recipient':'Awaiting Finance issue'}</span> : <button
                   onClick={() => handleAcceptIssue(issue)}
                   className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20"
                 >
@@ -2176,7 +2176,7 @@ const OldGlobalExpenseLedger: React.FC = () => {
 };
 
 const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ settings }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'invoices' | 'management_expenses' | 'global_expenses' | 'profitability' | 'branch_profitability' | 'credit_ledger' | 'oversight' | 'inbox' | 'petty_cash' | 'tax_engine' | 'welfare'>('invoices');
+  const [activeSubTab, setActiveSubTab] = useState<'invoices' | 'management_expenses' | 'global_expenses' | 'profitability' | 'branch_profitability' | 'credit_ledger' | 'oversight' | 'inbox' | 'petty_cash' | 'tax_engine'>('invoices');
   const { tenant } = useTenant();
 
   const tabs = [
@@ -2189,7 +2189,6 @@ const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ sett
     { id: 'petty_cash', label: 'Petty Cash', icon: Wallet },
     { id: 'tax_engine', label: 'Tax Engine', icon: Sliders, hidden: !settings?.taxEngineEnabled },
     { id: 'oversight', label: 'Cash & Banking', icon: Building2 },
-    { id: 'welfare', label: 'Welfare Management', icon: Users },
     { id: 'inbox', label: 'Reconciliation Inbox', icon: History },
   ].filter(t => !t.hidden);
 
@@ -2223,26 +2222,10 @@ const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ sett
         {activeSubTab === 'petty_cash' && <PettyCashManagement />}
         {activeSubTab === 'tax_engine' && <TaxEngine />}
         {activeSubTab === 'oversight' && <CashBankingOversight />}
-        {activeSubTab === 'welfare' && <WelfareManagement />}
         {activeSubTab === 'inbox' && <ReconciliationInbox />}
       </div>
     </div>
   );
-};
-
-const WelfareManagement: React.FC = () => {
-  const {profile,hasPermission} = useAuth();
-  if (!profile?.tenantId || !hasPermission('finance','view')) return <p role="alert">Finance access is required.</p>;
-  return <WelfareManagementRecords key={profile.tenantId} tenantId={profile.tenantId}/>;
-};
-
-const WelfareManagementRecords: React.FC<{tenantId:string}> = ({tenantId}) => {
-  const [revision,setRevision] = useState(0);
-  const evidence = useTreasuryWelfareEvidence(tenantId,revision);
-  return <div className="min-w-0 space-y-3">
-    <button className="min-h-11 rounded-xl border border-emerald-700 px-3 text-sm font-semibold text-emerald-800" onClick={()=>setRevision(value=>value+1)}>Refresh Welfare records</button>
-    <TreasuryWelfareRecords evidence={evidence} title="Welfare Management"/>
-  </div>;
 };
 
 const OldTaxManagement: React.FC<{ settings: SystemSettings | null }> = ({ settings }) => {
@@ -2671,10 +2654,10 @@ const PettyCashManagement: React.FC = () => {
         setLedger(data.filter(row => belongsToManagementPettyCash(profile.tenantId, row)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
       });
       firestoreService.subscribeToCollection<PettyCashRequisition>('petty_cash_requisitions', profile.tenantId, (data) => {
-        setRequisitions(data.sort((a, b) => new Date(b.requisition_date).getTime() - new Date(a.requisition_date).getTime()));
+        setRequisitions(data.filter(r=>r.fundingPurpose!==WELFARE_FUNDING).sort((a, b) => new Date(b.requisition_date).getTime() - new Date(a.requisition_date).getTime()));
       });
       firestoreService.subscribeToCollection<PettyCashIssue>('petty_cash_issues', profile.tenantId, (data) => {
-        setIssues(data.sort((a, b) => new Date(b.issue_date).getTime() - new Date(a.issue_date).getTime()));
+        setIssues(data.filter(i=>i.fundingPurpose!==WELFARE_FUNDING).sort((a, b) => new Date(b.issue_date).getTime() - new Date(a.issue_date).getTime()));
       });
       firestoreService.subscribeToCollection<Branch>('branches', profile.tenantId, setBranches);
     }
@@ -2965,7 +2948,7 @@ const PettyCashManagement: React.FC = () => {
                 <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Reference</p>
                 <p className="text-xs font-mono text-zinc-600">{issue.reference_number}</p>
               </div>
-              <button 
+              <button
                 onClick={() => handleCompleteIssue(issue)}
                 className="w-full py-2 bg-zinc-900 text-white rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-zinc-800 transition-all shadow-lg shadow-zinc-900/20"
               >

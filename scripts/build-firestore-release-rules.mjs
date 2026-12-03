@@ -926,7 +926,7 @@ export function compactLocalFunctionNames(source){
  return source;
 }
 
-export function compactRuleSymbols(source,{minimal=false,specializedPaths=false,protectedFieldLength=Infinity,collapseAliases=false,inlineSingles=false,valueChecks=false,scopedBindings=false,fieldReaders=false,indexedFields=false,earlyRequests=false,broadRequests=false,vectorEquality=false,listConstants=false,booleanChoices=false,uniqueLocals=false,tenantChecks=false,localFunctionNames=true,maxLocalOwners=1,sharePaths=true,memoize=true,balanceConditions=true,groupCollections=true,packArrays=true,shareReaders=true,shareSchemas=true,shareConstants=true}={}){
+export function compactRuleSymbols(source,{minimal=false,specializedPaths=false,protectedFieldLength=Infinity,collapseAliases=false,inlineSingles=false,valueChecks=false,scopedBindings=false,fieldReaders=false,indexedFields=false,earlyRequests=false,broadRequests=false,vectorEquality=false,listConstants=false,booleanChoices=false,uniqueLocals=false,tenantChecks=false,localFunctionNames=true,maxLocalOwners=1,sharePaths=true,memoize=true,balanceConditions=true,groupCollections=true,packArrays=true,shareReaders=true,shareSchemas=true,shareConstants=true,nameMap=null}={}){
  if(!minimal){
  if(valueChecks)source=shareValueChecks(shareBoundedValueChecks(source));
  source=omitNeverAllow(source);
@@ -978,6 +978,7 @@ export function compactRuleSymbols(source,{minimal=false,specializedPaths=false,
   last=token;
  }
  for(const name of [...symbols].sort((a,b)=>(scopedBindings?Number(scopedGlobalNames.has(b))-Number(scopedGlobalNames.has(a)):0)||(counts.get(b)||0)-(counts.get(a)||0)))aliases.set(name,unique());
+ if(nameMap)for(const [original,alias] of aliases)if(scopedGlobalNames.has(original))nameMap.set(alias,original);
  let previous='';const output=[];
  for(const token of tokens){
   if(token.startsWith('//')||token.startsWith('/*')){output.push(' ');continue;}

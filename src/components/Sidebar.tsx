@@ -26,6 +26,7 @@ import { twMerge } from 'tailwind-merge';
 
 import { useAuth } from '../contexts/AuthContext';
 import { useTenant } from '../contexts/TenantContext';
+import {canAccessWelfareFunding} from '../domain/finance/welfareOperatorAccess';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -60,6 +61,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed, mobileOpen, 
     { icon: ShieldCheck, label: 'Compliance', path: `${prefix}/qa` },
     { icon: Briefcase, label: 'HR Admin', path: `${prefix}/hr`, management: true },
     { icon: Heart, label: 'Welfare Portal', path: `${prefix}/welfare` },
+    { icon: Heart, label: 'Welfare Management', path: `${prefix}/welfare-management` },
     { icon: TrendingUp, label: 'Predictive Engine', path: `${prefix}/predictive` },
     { icon: BarChart3, label: 'Analytics', path: `${prefix}/analytics`, management: true },
     { icon: Megaphone, label: 'Marketing', path: `${prefix}/marketing` },
@@ -71,6 +73,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed, mobileOpen, 
     // must not hide a module that the current role is explicitly allowed to use.
     const pathParts = item.path.split('/');
     const pathSuffix = pathParts[pathParts.length - 1];
+    if(pathSuffix==='welfare-management')return canAccessWelfareFunding(profile,hasPermission);
     
     if (pathSuffix && pathSuffix !== 'app') {
       let moduleKey = pathSuffix;
@@ -120,7 +123,8 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, setCollapsed, mobileOpen, 
 
       <nav className="flex-1 px-3 space-y-1 overflow-y-auto no-scrollbar py-4">
         {filteredItems.map((item) => {
-          const isActive = item.path === prefix ? location.pathname === prefix : location.pathname.startsWith(item.path);
+          const isActive = item.path === prefix ? location.pathname === prefix :
+            item.path.endsWith('/welfare') ? location.pathname === item.path : location.pathname.startsWith(item.path);
           return (
             <Link
               key={item.path}

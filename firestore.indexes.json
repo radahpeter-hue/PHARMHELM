@@ -1,6 +1,33 @@
 {
   "indexes": [
     {
+      "collectionGroup": "petty_cash_requisitions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "tenantId", "order": "ASCENDING" },
+        { "fieldPath": "fundingPurpose", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "petty_cash_requisitions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "tenantId", "order": "ASCENDING" },
+        { "fieldPath": "fundingPurpose", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "petty_cash_requisitions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "tenantId", "order": "ASCENDING" },
+        { "fieldPath": "fundingPurpose", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "requisition_date", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "operational_inventory",
       "queryScope": "COLLECTION",
       "fields": [

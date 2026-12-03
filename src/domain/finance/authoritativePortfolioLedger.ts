@@ -2,6 +2,7 @@ import {collection,getDocs,query,where,type Firestore} from 'firebase/firestore'
 import {db} from '../../firebase';
 import type {ManagementPaymentAccount} from '../../services/managementCashPosting';
 import {MANAGEMENT_BANK_ACCOUNT,MANAGEMENT_CASH_ACCOUNT,managementAccountDocumentId} from '../../services/managementCashPosting';
+import {WELFARE_ACCOUNT} from '../../services/welfareFunding';
 import {projectLedgerWithRunningBalances,type FinancialLedgerEntry,type FinancialLedgerQuery} from './portfolioLedger';
 
 /** Read-only views of ledger entries already committed atomically with the account balance. */
@@ -14,7 +15,7 @@ export interface AuthoritativePortfolioLedger {
 }
 export function managementLedgerCollection(account:ManagementPaymentAccount):string {
  if(account.kind==='bank' && (account.accountId===MANAGEMENT_BANK_ACCOUNT||account.portfolioId))return 'banking_records';
- if(account.kind==='petty_cash' && (account.accountId===MANAGEMENT_CASH_ACCOUNT||account.portfolioId))return 'petty_cash_ledger';
+ if(account.kind==='petty_cash' && (account.accountId===MANAGEMENT_CASH_ACCOUNT||account.accountId===WELFARE_ACCOUNT||account.portfolioId))return 'petty_cash_ledger';
  throw new Error('No authoritative posting ledger for this account.');
 }
 function isoDate(value:unknown):string {
@@ -51,7 +52,8 @@ export function mapAuthoritativeMovement(id:string,raw:Record<string,unknown>,ac
   source:managementLedgerCollection(account),direction:delta>0?'inflow':'outflow',
   amountUGX:Math.abs(delta),actorId:String(raw.postedBy||''),status:'posted',
    ...(transferClass?{transferClass}:{}),
-  ...(supplierPayment?{linkedRecordId:String(raw.paymentId)}:receiptCollection?{linkedRecordId:String(raw.receivableSettlementId)}:
+  ...(typeof raw.requisitionId==='string'&&raw.requisitionId?{linkedRecordId:raw.requisitionId}:
+   supplierPayment?{linkedRecordId:String(raw.paymentId)}:receiptCollection?{linkedRecordId:String(raw.receivableSettlementId)}:
    typeof raw.transferId==='string'&&raw.transferId?{linkedRecordId:raw.transferId}:{}),
   ...(typeof raw.branchId==='string'&&raw.branchId?{branchId:raw.branchId}:account.scope?.kind==='branch'?{branchId:account.scope.branchId}:{}),
   ...(typeof raw.eodReconciliationId==='string'&&raw.eodReconciliationId?{eodReconciliationId:raw.eodReconciliationId,shiftId:raw.eodReconciliationId.split('~')[4]}:{}),

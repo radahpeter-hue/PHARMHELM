@@ -922,6 +922,49 @@ service cloud.firestore {
         ((canViewBranchFinance() || isPOSOperator() || hasCustomModuleView('clients')) && isAssignedToBranch(resource.data.branchId)));
       allow create: if validSettlement(request.resource.data);
     }
+    function validWelfareMovement(id, data, before, after) {
+      let requestId = data.requisitionId;
+      let requisitionPath = /databases/$(database)/documents/petty_cash_requisitions/$(requestId);
+      let req = get(requisitionPath).data;
+      let next = getAfter(requisitionPath).data;
+      let receipt = id == 'welfare_receipt_' + requestId;
+      return data.fundingPurpose == 'welfare_funding_v1'
+        && (id == 'welfare_issue_' + requestId || receipt)
+        && data.keys().hasOnly(['tenantId','amount','type','accountDeltaUGX','accountDocumentId','source',
+          'reference_number','requisitionId','issueId','sourceMovementId','excludeFromOpexRollup',
+          'fundingPurpose','postedBy','date','createdAt','updatedAt'])
+        && requestId.matches('^[A-Za-z0-9_-]{20,100}$')
+        && !exists(/databases/$(database)/documents/petty_cash_ledger/$(id))
+        && data.tenantId == req.tenantId && data.tenantId == before.tenantId
+        && req.fundingPurpose == 'welfare_funding_v1'
+        && data.issueId == 'welfare_issue_' + requestId
+        && data.amount == req.amount_requested
+        && data.excludeFromOpexRollup == true && data.createdAt == request.time && data.updatedAt == request.time
+        && data.accountDocumentId == before.tenantId + '_' + before.accountId
+        && before.initialized && before.currency == 'UGX' && before.get('active',true)
+        && before.get('status','active') == 'active' && before.reconciliationReference.size() >= 5
+        && after.lastPostingId == id && after.balanceUGX == before.balanceUGX + data.accountDeltaUGX
+        && (receipt
+          ? before.accountId == 'system_staff_welfare_fund' && data.type == 'incoming'
+            && data.accountDeltaUGX == data.amount && data.source == 'Welfare funding received'
+            && data.reference_number == req.reference_number
+            && data.sourceMovementId == 'welfare_issue_' + requestId
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.requisitionId == requestId
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.amount == data.amount
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.fundingPurpose == data.fundingPurpose
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.tenantId == req.tenantId
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.accountDocumentId == req.tenantId + '_management_petty_cash'
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.accountDeltaUGX == -data.amount
+            && get(/databases/$(database)/documents/petty_cash_ledger/$(data.sourceMovementId)).data.postedBy == req.issued_by
+            && req.sourceMovementId == data.sourceMovementId
+            && req.status == 'issued' && next.status == 'received'
+            && next.received_by == request.auth.uid && req.recipient_uid == request.auth.uid
+          : before.accountId == 'management_petty_cash' && data.type == 'outgoing'
+            && data.accountDeltaUGX == -data.amount && data.source == 'Welfare funding in transit'
+            && data.reference_number == 'WFI-' + requestId && before.balanceUGX >= data.amount
+            && req.status == 'approved' && next.status == 'issued'
+            && next.issued_by == request.auth.uid && req.logged_by != request.auth.uid && isFinance());
+    }
     function validManagementMovement(id, data, kind) {
       let accountPath = /databases/$(database)/documents/finance_payment_accounts/$(data.accountDocumentId);
       let before = get(accountPath).data;
@@ -938,6 +981,9 @@ service cloud.firestore {
         && data.accountDeltaUGX == (data.type in ['incoming','deposit','topup'] ? data.amount : -data.amount)
         && before.kind == kind
         && (!data.keys().hasAny(['externalExpenseCollection','externalExpenseId']) || linkedExternalExpense(id, data, before))
+        && (data.get('fundingPurpose','') == 'welfare_funding_v1'
+          ? kind == 'petty_cash' && validWelfareMovement(id,data,before,after)
+          : !id.matches('^welfare_(issue|receipt)_.*') && before.accountId != 'system_staff_welfare_fund'
         && ((payroll && validPayrollMovement(id,data,before,after))
           || (receivable && after.lastPostingId == id && after.balanceUGX == before.balanceUGX + data.amount
             && validReceivableMovement(id,data,before))
@@ -945,7 +991,7 @@ service cloud.firestore {
             && supplierMovement(id,data,before,after))
           || (transfer && linkedPortfolioTransfer(id,data,before,after))
           || (!payroll && !receivable && !supplier && !transfer
-            && after.lastPostingId == id && after.balanceUGX == before.balanceUGX + data.accountDeltaUGX));
+            && after.lastPostingId == id && after.balanceUGX == before.balanceUGX + data.accountDeltaUGX)));
     }
     // Canonical built-ins and legacy Management accounts have no custom registry.
     // getAfter prevents a posting from racing with lifecycle closure in the same batch.
@@ -959,7 +1005,12 @@ service cloud.firestore {
       let transferDebit = movement.get('movementClass', '') == 'transfer_out';
       let supplier = movement.get('supplierPosting', '') in ['cash', 'credit'];
       let branchExpense = !supplier && movement.get('externalExpenseCollection','') == 'branch_expenses';
-      return ((supplier && canSettleSupplier(before.tenantId) && eligibleSupplierAccount(before,movement.fundingBranchId))
+      return (movement.get('fundingPurpose','') == 'welfare_funding_v1'
+        ? validWelfareMovement(after.lastPostingId,movement,before,after)
+          && after.diff(before).affectedKeys().hasOnly(['balanceUGX','lastPostingId','updatedAt'])
+          && after.balanceUGX is int && after.balanceUGX >= 0 && after.balanceUGX <= 9007199254740991
+        : before.accountId != 'system_staff_welfare_fund' && !after.lastPostingId.matches('^welfare_(issue|receipt)_.*')
+          && ((supplier && canSettleSupplier(before.tenantId) && eligibleSupplierAccount(before,movement.fundingBranchId))
         || (!supplier && isTenantMember(before.tenantId) && activePortfolioAccount(before)
           && ((branchExpense && before.accountId == 'system_petty_cash_' + before.scope.branchId)
             || (!branchExpense && ((movement.get('eodChannel','') != '' && validBranchEodMovement(after.lastPostingId,movement))
@@ -970,7 +1021,7 @@ service cloud.firestore {
         && after.balanceUGX is int && after.balanceUGX >= 0 && after.balanceUGX <= 9007199254740991
         && !exists(movementPath)
         && movement.tenantId == before.tenantId && movement.accountDocumentId == accountId
-        && (supplier || transferDebit || after.balanceUGX == before.balanceUGX + movement.accountDeltaUGX);
+        && (supplier || transferDebit || after.balanceUGX == before.balanceUGX + movement.accountDeltaUGX));
     }
     function validSupplierPaymentBase(id, data, credit) {
       let path = managementMovementPath(data.paymentAccountKind, data.movementId);
@@ -1038,6 +1089,15 @@ service cloud.firestore {
         && accountId == data.tenantId + '_' + identity
         && (((isFinance() && identity in ['management_petty_cash','management_bank'])
           && data.kind == (identity == 'management_bank' ? 'bank' : 'petty_cash'))
+          || (isFinance() && identity == 'system_staff_welfare_fund' && data.kind == 'petty_cash'
+            && data.name == 'Staff Welfare Fund' && data.openingBalanceUGX == 0
+            && data.openingEntryCount == 0 && data.scope == {'kind':'organisation'}
+            && data.portfolioClassification == 'petty_cash'
+            && data.keys().hasOnly(['tenantId','accountId','name','kind','currency','initialized',
+              'balanceUGX','openingBalanceUGX','openingEntryCount','reconciliationReference',
+              'registeredBy','registeredAt','updatedAt','lastPostingId','controlVersion',
+              'scope','portfolioClassification'])
+            && data.registeredAt == request.time && data.updatedAt == request.time)
           || eligiblePortfolioAccount(data))
         && data.currency == 'UGX' && data.controlVersion == 1
         && data.initialized && data.lastPostingId == null
@@ -2109,6 +2169,70 @@ service cloud.firestore {
       allow update: if validCreditLiabilitySettlement(resource.data, request.resource.data)
         || opensCreditDraft(resource.data, request.resource.data) || rejectsCreditDraft(resource.data, request.resource.data);
     }
+    match /petty_cash_requisitions/{requisitionId} {
+      function welfare(data) { return data.get('fundingPurpose','') == 'welfare_funding_v1'; }
+      function ordinary(before, after) {
+        return !welfare(before) && !welfare(after)
+          && isTenantMember(before.tenantId) && isTenantMember(after.tenantId)
+          && before.tenantId == after.tenantId;
+      }
+      function welfareCreate(data) {
+        let branch = get(/databases/$(database)/documents/branches/$(data.branch_id)).data;
+        return welfare(data) && canPostManagementCash() && isTenantMember(data.tenantId) && hasActiveStaffProfile()
+          && isAssignedToBranch(data.branch_id) && branch.tenantId == data.tenantId
+          && data.keys().hasOnly(['tenantId','branch_id','branch_name','requisition_date',
+            'amount_requested','reason','urgency','status','logged_by','recipient_uid',
+            'fundingPurpose','sourceAccountId','destinationAccountId','reference_number','created_at'])
+          && requisitionId.matches('^[A-Za-z0-9_-]{20,100}$')
+          && data.amount_requested is int && data.amount_requested > 0
+          && data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 1000
+          && data.status == 'pending' && data.urgency == 'normal'
+          && data.logged_by == request.auth.uid && data.recipient_uid == request.auth.uid
+          && data.sourceAccountId == 'management_petty_cash'
+          && data.destinationAccountId == 'system_staff_welfare_fund'
+          && data.reference_number == 'WFR-' + requisitionId && data.created_at == request.time;
+      }
+      function welfareUpdate(before, after) {
+        let changes = after.diff(before).affectedKeys();
+        return welfare(before) && welfare(after) && isTenantMember(before.tenantId)
+          && (before.status == 'pending' && after.status == 'finance_approved'
+              && (hasAnyRole(['Finance Head']) || isCEO()) && before.logged_by != request.auth.uid
+              && changes.hasOnly(['status','finance_approval_by','finance_approval_at'])
+              && after.finance_approval_by == request.auth.uid && after.finance_approval_at == request.time
+            || before.status in ['pending','finance_approved'] && after.status == 'rejected'
+              && (hasAnyRole(['Finance Head']) || isCEO()) && before.logged_by != request.auth.uid
+              && changes.hasOnly(['status','rejected_by','rejected_at'])
+              && after.rejected_by == request.auth.uid && after.rejected_at == request.time
+            || before.status == 'finance_approved' && after.status == 'approved'
+              && isCEO() && before.logged_by != request.auth.uid
+              && changes.hasOnly(['status','ceo_approval_by','ceo_approval_at'])
+              && after.ceo_approval_by == request.auth.uid && after.ceo_approval_at == request.time
+            || before.status == 'approved' && after.status == 'issued'
+              && isFinance() && before.logged_by != request.auth.uid
+              && changes.hasOnly(['status','issued_by','issued_at','sourceMovementId'])
+              && after.issued_by == request.auth.uid && after.issued_at == request.time
+              && after.sourceMovementId == 'welfare_issue_' + requisitionId
+              && getAfter(/databases/$(database)/documents/petty_cash_ledger/$(after.sourceMovementId)).data.requisitionId == requisitionId
+            || before.status == 'issued' && after.status == 'received'
+              && changes.hasOnly(['status','received_by','received_at','receiptMovementId'])
+              && before.recipient_uid == request.auth.uid && after.received_by == request.auth.uid
+              && after.received_at == request.time && after.receiptMovementId == 'welfare_receipt_' + requisitionId
+              && getAfter(/databases/$(database)/documents/petty_cash_ledger/$(after.receiptMovementId)).data.requisitionId == requisitionId);
+      }
+      allow create: if welfare(request.resource.data) ? welfareCreate(request.resource.data)
+        : isTenantMember(request.resource.data.tenantId) && !('fundingPurpose' in request.resource.data);
+      allow update: if welfare(resource.data) ? welfareUpdate(resource.data,request.resource.data)
+        : ordinary(resource.data,request.resource.data);
+      allow delete: if !welfare(resource.data) && isAdmin() && isTenantMember(resource.data.tenantId);
+    }
+    match /petty_cash_issues/{issueId} {
+      function welfare(data) { return data.get('fundingPurpose','') == 'welfare_funding_v1'; }
+      allow create: if !issueId.matches('^welfare_issue_.*') && isTenantMember(request.resource.data.tenantId) && !('fundingPurpose' in request.resource.data);
+      allow update: if welfare(resource.data) ? false
+        : !welfare(request.resource.data) && isTenantMember(resource.data.tenantId)
+          && resource.data.tenantId == request.resource.data.tenantId;
+      allow delete: if !welfare(resource.data) && isAdmin() && isTenantMember(resource.data.tenantId);
+    }
     match /petty_cash_ledger/{entryId} {
       allow get: if isAuthenticated() && (resource == null || isTenantMember(resource.data.tenantId));
       allow list: if (canViewFinance() || canPostManagementCash()) && isTenantMember(resource.data.tenantId);
@@ -2294,6 +2418,12 @@ service cloud.firestore {
     }
 
     match /management_expenses/{expenseId} {
+      function settledSupplierDraft(data, paid) {
+        return data.excludeFromOpexRollup
+          && data.status == (paid ? 'approved' : 'partial')
+          && data.paymentStatus == (paid ? 'paid' : 'partial')
+          && (!paid || (data.issuedAt == request.time && data.issuedBy == request.auth.uid));
+      }
       function freshManagementExpensePayment(data) {
         let postingId = 'expense_payment_' + expenseId;
         let path = managementMovementPath('petty_cash', postingId);
@@ -2326,9 +2456,7 @@ service cloud.firestore {
           && resource.data.amount == payment.totalInvoiceUGX && resource.data.get('paidAmountUGX', 0) == payment.previouslyPaidUGX
           && data.diff(resource.data).affectedKeys().hasOnly(['status','paymentStatus','paidAmountUGX','balanceUGX','excludeFromOpexRollup','updatedAt','issuedAt','issuedBy','lastPaymentId'])
           && data.paidAmountUGX == payment.previouslyPaidUGX + payment.amountUGX
-          && data.balanceUGX == payment.remainingUGX && data.excludeFromOpexRollup
-          && data.status == (paid ? 'approved' : 'partial') && data.paymentStatus == (paid ? 'paid' : 'partial')
-          && (!paid || (data.issuedAt == request.time && data.issuedBy == request.auth.uid));
+          && data.balanceUGX == payment.remainingUGX && settledSupplierDraft(data,paid);
       }
       function validCreditDraft(data) {
         let credit = getAfter(/databases/$(database)/documents/creditLedger/$(data.sourceRefId)).data;
@@ -2354,10 +2482,9 @@ service cloud.firestore {
           && data.diff(before).affectedKeys().hasOnly(['status','paymentStatus','paidAmountUGX','balanceUGX','paymentReference',
             'excludeFromOpexRollup','updatedAt','issuedAt','issuedBy','lastPaymentId'])
           && data.paidAmountUGX == before.get('paidAmountUGX', 0) + payment.amount
-          && balance >= 0 && data.balanceUGX == balance && data.excludeFromOpexRollup
+          && balance >= 0 && data.balanceUGX == balance
           && data.paymentReference == payment.externalReference
-          && data.status == (paid ? 'approved' : 'partial') && data.paymentStatus == (paid ? 'paid' : 'partial')
-          && (!paid || (data.issuedAt == request.time && data.issuedBy == request.auth.uid));
+          && settledSupplierDraft(data,paid);
       }
       function validCreditDraftRejection(data) {
         let before = resource.data;
@@ -4376,7 +4503,7 @@ service cloud.firestore {
         return collectionName in ['payroll','payslips','attendance','leave_requests','advance_requests','staff_identity_claims', 'identity_sequence_counters','branches','supplier_registry','opening_stock_sessions','transfer_invoices','transfer_invoice_lines','stock_orders','stock_order_lines','hiring_applications','practical_assessments','disciplinary_incidents','appraisals','pos_checkout_attempts','pos_payments','pos_transaction_outbox','pos_quotations','pos_quotation_counters','operational_inventory','operational_inventory_masters','operational_inventory_identity_claims','operational_inventory_identity_state','operational_inventory_usage','operational_inventory_maintenance','operational_inventory_movements','operational_transfers','operational_transfer_lines','grn_records','operational_grn_lines','operational_finance_events','operational_inventory_migration_audit','operational_inventory_identity_events','procurement_approval_audit','sellable_receipt_movement_outbox'];
       }
       function dedicatedWriteCollection() {
-        return dedicatedCollection() || collectionName in ['staff', 'hr_roles', 'product_batches', 'products', 'role_realms_of_operation', 'sales', 'welfare', 'welfareAllocations'];
+        return dedicatedCollection() || collectionName in ['staff', 'hr_roles', 'product_batches', 'products', 'role_realms_of_operation', 'sales', 'welfare', 'welfareAllocations', 'petty_cash_requisitions', 'petty_cash_issues'];
       }
       function immutableFallbackIdentities() {
         return true
