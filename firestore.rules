@@ -2458,6 +2458,12 @@ service cloud.firestore {
     }
 
     match /management_expenses/{expenseId} {
+      function settledSupplierDraft(data, paid) {
+        return data.excludeFromOpexRollup
+          && data.status == (paid ? 'approved' : 'partial')
+          && data.paymentStatus == (paid ? 'paid' : 'partial')
+          && (!paid || (data.issuedAt == request.time && data.issuedBy == request.auth.uid));
+      }
       function freshManagementExpensePayment(data) {
         let postingId = 'expense_payment_' + expenseId;
         let path = managementMovementPath('petty_cash', postingId);
@@ -2490,9 +2496,7 @@ service cloud.firestore {
           && resource.data.amount == payment.totalInvoiceUGX && resource.data.get('paidAmountUGX', 0) == payment.previouslyPaidUGX
           && data.diff(resource.data).affectedKeys().hasOnly(['status','paymentStatus','paidAmountUGX','balanceUGX','excludeFromOpexRollup','updatedAt','issuedAt','issuedBy','lastPaymentId'])
           && data.paidAmountUGX == payment.previouslyPaidUGX + payment.amountUGX
-          && data.balanceUGX == payment.remainingUGX && data.excludeFromOpexRollup
-          && data.status == (paid ? 'approved' : 'partial') && data.paymentStatus == (paid ? 'paid' : 'partial')
-          && (!paid || (data.issuedAt == request.time && data.issuedBy == request.auth.uid));
+          && data.balanceUGX == payment.remainingUGX && settledSupplierDraft(data,paid);
       }
       function validCreditDraft(data) {
         let credit = getAfter(/databases/$(database)/documents/creditLedger/$(data.sourceRefId)).data;
@@ -2518,10 +2522,9 @@ service cloud.firestore {
           && data.diff(before).affectedKeys().hasOnly(['status','paymentStatus','paidAmountUGX','balanceUGX','paymentReference',
             'excludeFromOpexRollup','updatedAt','issuedAt','issuedBy','lastPaymentId'])
           && data.paidAmountUGX == before.get('paidAmountUGX', 0) + payment.amount
-          && balance >= 0 && data.balanceUGX == balance && data.excludeFromOpexRollup
+          && balance >= 0 && data.balanceUGX == balance
           && data.paymentReference == payment.externalReference
-          && data.status == (paid ? 'approved' : 'partial') && data.paymentStatus == (paid ? 'paid' : 'partial')
-          && (!paid || (data.issuedAt == request.time && data.issuedBy == request.auth.uid));
+          && settledSupplierDraft(data,paid);
       }
       function validCreditDraftRejection(data) {
         let before = resource.data;
