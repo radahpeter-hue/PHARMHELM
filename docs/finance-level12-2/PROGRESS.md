@@ -102,4 +102,23 @@ Temporary differential compilations below replace one selected predicate with `f
 | Management account registration role clause disabled (partial probe) | 264,491 | -3 |
 | Add Management Finance role check | 264,516 | +22 |
 
-The suggested removal of three allegedly duplicated Welfare account-update conditions is **not adopted**. The current code places the checks inside both sides of a ternary; the ordinary side is not a shared tail, so deleting the Welfare side would remove its affected-key and integer/bounds enforcement. Complete issue-document-removal and account-registration branch probes, generator name mapping, dependency inventory and equivalent structural reductions remain open. The rules candidate still exceeds the strict 250,000-byte gate by 14,517 bytes and is not release ready. No hosted probe was run on this oversize candidate.
+The suggested removal of three allegedly duplicated Welfare account-update conditions is **not adopted**. The current code places the checks inside both sides of a ternary; the ordinary side is not a shared tail, so deleting the Welfare side would remove its affected-key and integer/bounds enforcement. Complete issue-document-removal and account-registration branch probes and equivalent structural reductions remain open. The rules candidate still exceeds the strict 250,000-byte gate by 14,517 bytes and is not release ready. No hosted probe was run on this oversize candidate.
+
+## Name map and issue-document dependency inventory
+
+At published PR commit `12fa9671eaade4a572a13a5e21a776e8456824d7`, the diagnostic generator name map identifies document-root `hz` as `validWelfareMovement` (3,390 bytes) and `jh` as `supplierMovement` (2,551 bytes). It does not map leaf-local aliases: those are renamed again and may collide with global aliases. Instrumentation produces identical generated SHA-256 `28b00d89e71a0a626d6efc7d44d374a6d2d2ca61d1c14c4b4549e7b1cd0cfca0` and 264,516 AST bytes. This map is diagnostic only.
+
+| Dependency | Welfare issue-document use | Consequence if removed |
+| --- | --- | --- |
+| `src/services/welfareFunding.ts` | Deterministic `welfare_issue_<requestId>` reference; CEO creates it; issue and receipt read/update it and use its reference, status, recipient and linked movements | Rewrite three transactions and replay validation while retaining requisition and immutable movement provenance |
+| `src/pages/Finance.tsx` `PettyCashManagement` | Tenant issue subscription, pending issue form and Finance `Complete Issue` action | Welfare Finance issue needs a distinct route inside Welfare Management; ordinary issues remain in this list |
+| `src/pages/Finance.tsx` `BranchPettyCash` | Branch issue subscription and designated recipient `Accept Cash` action | Welfare receipt must remain available from Welfare Management; ordinary branch receipt remains unchanged |
+| `src/components/finance/WelfareFundingPanel.tsx` | Uses requisition query and account, **does not query issue documents** | Existing receipt button can stay if requisition status is authoritative |
+| `src/components/finance/TreasuryWelfareRecords.tsx` | Reads linked `petty_cash_ledger` movements, **does not query issue documents** | Ledger display remains tied to immutable movement identity |
+| `firestore.indexes.json` | Two Welfare indexes are on `petty_cash_requisitions`, **none on `petty_cash_issues`** | No issue index removal required |
+| `scripts/welfare-funding-rules-emulator.mjs` | CEO/issue/receipt service path and direct issue update/delete denials | Rework Welfare scenarios and negative batch tests; keep ordinary issue regression |
+| `firestore.rules` | Two Welfare issue validators plus requisition/movement cross-checks | Replace checks with equally strong requisition-to-movement and account atomicity checks before any removal |
+
+**Decision pending:** dropping the Welfare issue document changes the existing operational issue UI. Ordinary requisition/issue records and the ordinary code path need not be removed; the current Finance screens share a subscription, so their Welfare-specific branches must be changed deliberately. No removal has been made.
+
+**UI access conflict:** `canPostManagementCash()` admits HR, Logistics and Procurement operational roles, but `WelfareFundingPanel.tsx` gates its actions on `hasPermission('finance','operate')`; `Finance.tsx` and the application route require Finance view. The `HR Head` client role has Finance access `none`, so the owner's requested operator set cannot reach the action. This needs a scoped Welfare entry and matching client permissions; broadening general Finance access would expose unrelated screens. Treasury's `FinancialPortfoliosPanel.tsx` shows `TreasuryWelfareRecords` without generic financial actions, and `Finance.tsx` also renders those records inside Welfare Management. Keep both views read-only; any future Welfare actions belong in the separate function.

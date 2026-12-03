@@ -2,6 +2,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Map;
+import java.util.HashMap;
 import com.google.firebase.rules.lang.FirebaseRulesProtoCompiler;
 import com.google.firebase.rules.lang.common.FirebaseRulesLangOptions;
 import com.google.firebase.rules.v1.Source;
@@ -28,6 +30,7 @@ class RulesAstProfile {
     return descriptor == null ? null : node.getField(descriptor);
   }
   static String source;
+  static Map<String,String> globalNames = Map.of();
   static String location(Message node) {
     var pos = (Message) field(node, "source_position");
     if (pos == null) return "unknown";
@@ -47,12 +50,23 @@ class RulesAstProfile {
     for (Object raw : (java.util.List<?>) field(match, "functions")) {
       var fn = (Message) raw;
       var id = (Message) field(fn, "id");
-      rows.add(new Row("function", label + " :: " + field(id, "name") + " (" + location(id) + ")", strip(fn).getSerializedSize()));
+      String generated = String.valueOf(field(id, "name"));
+      // Leaf matches rename their functions again and can reuse global aliases.
+      String authored = label.matches(".*/documents$") ? globalNames.get(generated) : null;
+      rows.add(new Row("function", label + " :: " + generated + (authored == null ? "" : " [" + authored + "]") + " (" + location(id) + ")", strip(fn).getSerializedSize()));
     }
     for (Object child : (java.util.List<?>) field(match, "match_rules")) walk((Message) child, label, rows);
   }
   public static void main(String[] args) throws Exception {
-    if (args.length != 1) throw new IllegalArgumentException("Pass the exact generated release rules file.");
+    if (args.length < 1 || args.length > 2) throw new IllegalArgumentException("Pass the exact generated rules and optionally a global-symbol TSV map.");
+    if (args.length == 2) {
+      var names = new HashMap<String,String>();
+      for (String line : Files.readAllLines(Path.of(args[1]))) {
+        String[] pair = line.split("\\t", 2);
+        if (pair.length == 2) names.put(pair[0], pair[1]);
+      }
+      globalNames = names;
+    }
     var compiler = FirebaseRulesProtoCompiler.createStandalone(FirebaseRulesLangOptions.builder()
       .allowTernaryOperator(true).allowLetBindings(true).build());
     var source = Source.newBuilder().addFiles(com.google.firebase.rules.v1.File.newBuilder()
