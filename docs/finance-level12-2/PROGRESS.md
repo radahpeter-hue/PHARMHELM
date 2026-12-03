@@ -84,3 +84,22 @@ No new rule or application behavior was committed. Temporary generated candidate
 | Utilization/transfer-out/pool probe | 299,039 | 148,054 | 264,952 | +458 |
 
 These are **lower-bound syntax probes**, missing full identity, maker-checker, cross-document posting, immutable ledger, POS, destination eligibility and runtime access-call controls. They show that even a minimal additional feature requires more capacity; they do **not** establish whether 12.3 or 12.4 will be larger than 12.2. A credible budget needs the signed-off contract and representative validators. The 12.3/12.4 UI and service code remain untouched.
+
+## Current role correction and differential probes (3 December 2026)
+
+Against remote PR head `6acf3e1707cda3a6ae07f2f0f6cbdf06d44c75b9` (local parent has the same tree), `welfareCreate` now calls the existing `canPostManagementCash()` predicate. This implements the owner's Management Finance operational access decision; Finance Head, CEO and Finance issue/recipient checks are unchanged. The authored source is 298,257 bytes. The generated candidate is 147,751 bytes and its stripped emulator v1.20.2 AST is **264,516**, up **22** from 264,494. Both authored and generated authenticated funding suites passed, including same-branch denial for Cashier, Dispenser, Pharmacist, Branch Manager, QA Head, Marketing Head and IT Head. Test command used `firebase emulators:exec --only firestore --project demo-welfare-funding` with `WELFARE_RULES_FILE` set to each candidate. These tests do not certify the hosted ruleset.
+
+Temporary differential compilations below replace one selected predicate with `false` or one function body with `false`. They are **deliberately insecure, uncommitted probes**, not removable-byte claims or equivalent policies. Each starts from the 264,494 parent candidate; differences are non-additive because the generator optimizes shared expressions.
+
+| Isolated diagnostic | Local stripped AST | Delta |
+| --- | ---: | ---: |
+| Parent candidate | 264,494 | 0 |
+| Welfare account-update branch disabled | 264,258 | -236 |
+| Welfare issue-create function disabled | 263,127 | -1,367 |
+| Welfare issue-update function disabled | 262,917 | -1,577 |
+| Welfare ledger branch disabled | 264,407 | -87 |
+| Entire Welfare movement validator disabled | 261,112 | -3,382 |
+| Management account registration role clause disabled (partial probe) | 264,491 | -3 |
+| Add Management Finance role check | 264,516 | +22 |
+
+The suggested removal of three allegedly duplicated Welfare account-update conditions is **not adopted**. The current code places the checks inside both sides of a ternary; the ordinary side is not a shared tail, so deleting the Welfare side would remove its affected-key and integer/bounds enforcement. Complete issue-document-removal and account-registration branch probes, generator name mapping, dependency inventory and equivalent structural reductions remain open. The rules candidate still exceeds the strict 250,000-byte gate by 14,517 bytes and is not release ready. No hosted probe was run on this oversize candidate.

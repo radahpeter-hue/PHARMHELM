@@ -2174,7 +2174,7 @@ service cloud.firestore {
       }
       function welfareCreate(data) {
         let branch = get(/databases/$(database)/documents/branches/$(data.branch_id)).data;
-        return welfare(data) && isTenantMember(data.tenantId) && hasActiveStaffProfile()
+        return welfare(data) && canPostManagementCash() && isTenantMember(data.tenantId) && hasActiveStaffProfile()
           && isAssignedToBranch(data.branch_id) && branch.tenantId == data.tenantId
           && data.keys().hasOnly(['tenantId','branch_id','branch_name','requisition_date',
             'amount_requested','reason','urgency','status','logged_by','recipient_uid',
