@@ -33,3 +33,42 @@ The current increment is **14,510 local AST bytes**. The requested release ceili
 - 958 unit tests, TypeScript and production build passed during implementation; rerun against the final branch head and check CI before acceptance.
 - This does **not** establish hosted certification or Spark runtime coverage for every financial workflow. The local candidate exceeds the explicit capacity gate. Do not merge or deploy this draft.
 - Pending work: reduce the final rules candidate below 250,000 without weakening unrelated permissions; run full authored/generated authenticated regression and hosted exact-candidate certification; inspect all required CI; verify responsive UI on actual phone, tablet and desktop; reconcile Treasury aggregate and runtime query limits; then report owner acceptance tests. No live historical adjustments are authorized.
+
+## Generated AST profile (3 December 2026, PR head ee2e618)
+
+`java -cp <Firestore emulator v1.20.2 jar> scripts/RulesAstProfile.java /tmp/level12-2-exact.rules` reports a stripped total of **264,494**. The source is the unmodified generated release candidate, 147,741 bytes, SHA-256 `3fdd37e7ae62cacfc09e868e7fab07c8bd1171fe1e19ea5a28fbd9416a8ea42f`. Authored source is 298,230 bytes. `origin/main` remains `754284e`. The local checkout has the same tree as remote head `ee2e618` before this profiler/documentation change.
+
+| Rank | Generated function or match subtree | Stripped bytes |
+| ---: | --- | ---: |
+| 1 | `finance_receivable_settlements_v1` function `t` | 3,521 |
+| 2 | `finance_payroll_payments_v1` function `i` | 3,514 |
+| 3 | `finance_payroll_batches_v1` function `n` | 3,510 |
+| 4 | document-root function `hz` | 3,390 |
+| 5 | `petty_cash_requisitions` function `k` (`welfareUpdate`, by source order) | 2,857 |
+| 6 | `creditPayments` function `k` | 2,839 |
+| 7 | `pos_sale_revision_requests` function `k` | 2,630 |
+| 8 | `operational_inventory_movements` function `t` | 2,611 |
+| 9 | `sales` function `k` | 2,566 |
+| 10 | document-root function `jh` | 2,551 |
+
+| Ranked match subtree | Stripped bytes |
+| --- | ---: |
+| `operational_transfer_lines` | 10,115 |
+| `management_expenses` | 9,435 |
+| `credit_receivables` | 8,207 |
+| `pos_sale_revision_requests` | 8,125 |
+| `stock_order_lines` | 7,841 |
+| `finance_payroll_batches_v1` | 7,332 |
+| `finance_payment_accounts` (includes account registration) | 6,148 |
+| `petty_cash_requisitions` | 4,680 |
+| `petty_cash_issues` | 3,321 |
+
+| Welfare-scoped generated function | Stripped bytes |
+| --- | ---: |
+| Requisition `welfareCreate` (`h`) | 1,166 |
+| Requisition `welfareUpdate` (`k`) | 2,857 |
+| Issue `welfareIssueCreate` (`h`) | 1,381 |
+| Issue `welfareIssueUpdate` (`k`) | 1,460 |
+| Requisition/issue classification helpers | 66 each |
+
+**Interpretation:** This is a profile of serialized AST nodes, not a sum of savings. The generator renames functions and shares helpers; nested match subtrees contain functions and grants. The `validWelfareMovement`, `validManagementMovement`, `validManagementAccountUpdate`, and account-registration Welfare **branches** live within document-root functions or shared account functions; the protobuf AST does not assign an independent byte count to a branch. A diagnostic differential compilation is required to estimate changing each branch. The profiler deliberately does not claim a per-branch saving. No authorization code was changed for this profile.
