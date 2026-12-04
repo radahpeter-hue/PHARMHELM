@@ -17,13 +17,15 @@ export const operatingExpenseLabels = {
   marketing: 'Marketing Expenses',
   consumables: 'Operational Consumables',
   inventoryLoss: 'Confirmed Inventory Losses',
+  badDebt: 'Bad Debt Expenses',
 } as const;
 
 type OperatingCategory = keyof typeof operatingExpenseLabels;
 type Category = OperatingCategory | 'financialCharges' | 'otherIncome' | 'nonoperatingExpenses';
 type Source = 'branch_expenses' | 'management_expenses' | 'payroll' | 'marketing_expenses' |
   'operational_inventory_maintenance' | 'operational_finance_events' | 'inventoryMovementEvents' |
-  'petty_cash_ledger' | 'banking_records' | 'finance_ledger' | 'finance_payroll_batches_v1' | typeof LOGISTICS_EXPENSE_COLLECTIONS[number];
+  'petty_cash_ledger' | 'banking_records' | 'finance_ledger' | 'finance_payroll_batches_v1' |
+  'finance_receivable_settlements_v1' | typeof LOGISTICS_EXPENSE_COLLECTIONS[number];
 export type ProfitabilityData = Partial<Record<Source | 'sales' | 'grn_records', ProfitabilityRecord[]>>;
 export type ProfitabilityScope = { tenantId: string; branchId?: string; range?: FinanceDateRange };
 type ExpenseEntry = {
@@ -179,6 +181,12 @@ function expenseEntries(data: ProfitabilityData, tenantId: string): ExpenseEntry
       profitabilityDate(row.dateKey, row.effectiveAt), label, textValue(row.valuationReference));
   }
 
+  for (const row of rows('finance_receivable_settlements_v1')) {
+    if (row.kind !== 'writeoff' || row.status !== 'finalized' || !textValue(row.receivableId)) continue;
+    add('bad-debt/' + row.id, 'badDebt', row, amountValue(row.amountUGX),
+      profitabilityDate(row.accountingDate), 'Bad Debt Expenses', textValue(row.invoiceNumber ?? row.supportingReference));
+  }
+
   for (const source of ['petty_cash_ledger', 'banking_records'] as const) {
     for (const row of rows(source)) {
       if (!isProfitabilityCharge(row) || !['outgoing', 'withdrawal'].includes(code(row.type))) continue;
@@ -228,7 +236,7 @@ export function calculateProfitability(data: ProfitabilityData, scope: Profitabi
   const expenses = expenseEntries(data, scope.tenantId).filter(entry => inScope(entry.record));
   const statementExpenses = expenses.filter(entry => inPeriod(entry.date));
   const totals = { branch: 0, management: 0, payroll: 0, logistics: 0, marketing: 0, consumables: 0,
-    inventoryLoss: 0, financialCharges: 0, otherIncome: 0, nonoperatingExpenses: 0 };
+    inventoryLoss: 0, badDebt: 0, financialCharges: 0, otherIncome: 0, nonoperatingExpenses: 0 };
   for (const entry of statementExpenses) totals[entry.category] += entry.amount ?? 0;
   const missingSaleDates = salesEntries.filter(entry => !entry.date || entry.adjustmentDateMissing).length;
   const missingExpenseDates = expenses.filter(entry => !entry.date).length;

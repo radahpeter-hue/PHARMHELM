@@ -15,7 +15,17 @@ await build({
     build.onLoad({filter:/.*/,namespace:'stub'},()=>({contents:'export const db={}; export const auth={currentUser:null};'}));
   }}]
 });
+await build({
+  entryPoints:['src/services/badDebtWriteOff.ts'],
+  outfile:'node_modules/.cache/finance-emulator/badDebtWriteOff.js',
+  bundle:true, platform:'node', format:'esm', packages:'external',
+  plugins:[{name:'emulator-only',setup(build){
+    build.onResolve({filter:/\/firebase$/},()=>({path:'firebase',namespace:'stub'}));
+    build.onLoad({filter:/.*/,namespace:'stub'},()=>({contents:'export const db={}; export const auth={currentUser:null};'}));
+  }}]
+});
 const { settleCreditReceivable } = await import('../node_modules/.cache/finance-emulator/receivableSettlement.js');
+const { writeOffBadDebt } = await import('../node_modules/.cache/finance-emulator/badDebtWriteOff.js');
 const env = await initializeTestEnvironment({projectId:'demo-pharmhelm-level10',
   firestore:{rules:readFileSync(process.env.PHARMHELM_SETTLEMENT_RULES || 'firestore.rules','utf8')}});
 const tenantId = 'martin-test';
@@ -143,6 +153,47 @@ try {
   assert.equal(officerPayment.remainingUGX,9000);
   assert.equal(await balance(safe),21000);
   console.log('PASS Airtel concurrency, custom account, explicit branch Finance Officer collection, branch history and incomplete/replayed journal rejection.');
+
+  await admin(async db=>{
+    await setDoc(doc(db,'credit_receivables','bad-debt'),{...row(),receipt_id:'bad-debt-sale'});
+    await setDoc(doc(db,'credit_receivables','partial-debt'),{...row(100000),receipt_id:'partial-debt-sale'});
+    await setDoc(doc(db,'credit_receivables','race-debt'),{...row(100000),receipt_id:'race-debt-sale'});
+  });
+  const makeLoss=(id,amount,receivableId='bad-debt',extra={})=>({tenantId,receivableId,amountUGX:amount,
+    reason:'Documented irrecoverable debt',supportingReference:'CASE-'+id,
+    accountingDate:new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Kampala',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),
+    requestId:'bad_debt_request_000000_'+id,actorId:'finance',...extra});
+  await assert.rejects(writeOffBadDebt(makeLoss('officer',1,'partial-debt',{actorId:'another'}),env.authenticatedContext('another').firestore()));
+  await assert.rejects(writeOffBadDebt(makeLoss('foreign',1,'partial-debt',{actorId:'foreign'}),env.authenticatedContext('foreign').firestore()));
+  await assert.rejects(writeOffBadDebt(makeLoss('inactive',1,'partial-debt',{actorId:'inactive'}),env.authenticatedContext('inactive').firestore()));
+  await assert.rejects(writeOffBadDebt(makeLoss('excess',500001),finance));
+  const collected=await settleCreditReceivable(request('bad-debt-payment',mtn,300000,{receivableId:'bad-debt'}),finance);
+  assert.equal(collected.remainingUGX,200000);
+  const beforeCash=await balance(mtn);
+  const loss=makeLoss('final',200000);
+  assert.equal((await writeOffBadDebt(loss,finance)).remainingUGX,0);
+  assert.equal((await writeOffBadDebt(loss,finance)).replayed,true);
+  assert.equal((await get('credit_receivables','bad-debt')).status,'closed_mixed');
+  assert.equal((await get('credit_receivables','bad-debt')).writtenOffUGX,200000);
+  assert.equal(await balance(mtn),beforeCash);
+  assert.equal((await get(paymentCollection,loss.requestId)).kind,'writeoff');
+  await assertFails(updateDoc(doc(finance,paymentCollection,loss.requestId),{amountUGX:1}));
+  await assertFails(deleteDoc(doc(finance,paymentCollection,loss.requestId)));
+  await assertFails(updateDoc(doc(finance,'credit_receivables','bad-debt'),{writtenOffUGX:0}));
+  await assert.rejects(writeOffBadDebt(makeLoss('again',1),finance));
+  await assert.rejects(settleCreditReceivable(request('bad-debt-again',mtn,1,{receivableId:'bad-debt'}),finance));
+  const part=await writeOffBadDebt(makeLoss('part',40000,'partial-debt'),finance);
+  assert.equal(part.remainingUGX,60000);
+  assert.equal((await get('credit_receivables','partial-debt')).status,'partial_writeoff');
+  assert.equal((await settleCreditReceivable(request('after-loss',cash,60000,{receivableId:'partial-debt'}),finance)).remainingUGX,0);
+  assert.equal((await get('credit_receivables','partial-debt')).status,'closed_mixed');
+  const competition=await Promise.allSettled([
+    writeOffBadDebt(makeLoss('race-loss',80000,'race-debt'),finance),
+    settleCreditReceivable(request('race-payment',cash,80000,{receivableId:'race-debt'}),finance),
+  ]);
+  assert.equal(competition.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal((await get('credit_receivables','race-debt')).outstanding_ugx,20000);
+  console.log('PASS bad debt authorization, full and partial write-offs, immutable evidence, payment/write-off concurrency and zero cash movement.');
 } finally {
   await env.cleanup();
 }

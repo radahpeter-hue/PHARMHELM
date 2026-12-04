@@ -7,10 +7,11 @@ import { useAuth } from '../../contexts/AuthContext';
 import { ageingBuckets, inspectReceivables, receivableAgeing, receivableBalanceAt,
   type CreditSourceRecord, type PortfolioReceivable } from '../../domain/finance/creditReceivablesPortfolio';
 import { CREDIT_METHODS } from '../../domain/finance/creditRecognition';
-import { isReceivableDestination, RECEIVABLE_COLLECTION_SOURCE, RECEIVABLE_SETTLEMENTS } from '../../domain/finance/receivableSettlement';
+import { isReceivableDestination, RECEIVABLE_COLLECTION_SOURCE, RECEIVABLE_SETTLEMENTS, BAD_DEBT_KIND } from '../../domain/finance/receivableSettlement';
 import { listFinancialPortfolios } from '../../domain/finance/portfolioFirestore';
 import type { FinancialPortfolio } from '../../domain/finance/financialPortfolio';
 import { settleCreditReceivable } from '../../services/receivableSettlement';
+import { writeOffBadDebt } from '../../services/badDebtWriteOff';
 import { kampalaBusinessDate } from '../../utils/eodBusinessDate';
 import { sumEodAmounts } from '../../utils/eodMoney';
 import { TreasuryLedgerExports } from './TreasuryLedgerExports';
@@ -66,9 +67,10 @@ export function useCreditReceivablesPortfolio(refreshKey=0, branchId?:string, de
     if (!rows.records) return {loading:true,error:'',data:null,branches};
     try {
       const sales = [...new Map([...(rows.primary||[]),...(rows.secondary||[])].map(row => [row.id,row])).values()];
-      const data = inspectReceivables(tenantId,rows.records,[...(rows.settlements||[]),...(rows.legacy||[])],sales,
+      const data = inspectReceivables(tenantId,rows.records,[...(rows.settlements||[]).filter(row=>row.kind!==BAD_DEBT_KIND),...(rows.legacy||[])],sales,
         rows.cash && rows.bank ? [...rows.cash,...rows.bank] : undefined,
-        rows.client && rows.institution ? {client:rows.client,institution:rows.institution} : undefined);
+        rows.client && rows.institution ? {client:rows.client,institution:rows.institution} : undefined,
+        (rows.settlements||[]).filter(row=>row.kind===BAD_DEBT_KIND));
       const historyReady = !!rows.settlements && (!!branchId || !!rows.legacy);
       return {loading:false,error:'',data,branches,historyReady,evidenceError,
         evidencePending:!historyReady || !rows.primary || !rows.secondary || (details && !branchId && (!rows.cash||!rows.bank||!rows.client||!rows.institution))};
@@ -94,6 +96,10 @@ function canCollectAtBranch(profile:NonNullable<ReturnType<typeof useAuth>['prof
   return !!branchId && (assigned.includes(branchId) || !assigned.length ||
     roles.some(role => ['Finance Head','Accountant','admin','Admin','owner','Owner','CEO','ceo','CEO / MD','ceo / md'].includes(role)));
 }
+function canWriteOffAtBranch(profile:NonNullable<ReturnType<typeof useAuth>['profile']>, branchId:string) {
+  return canCollectAtBranch(profile, branchId) && [profile.role,...(profile.secondaryRoles||[])].some(role=>
+    ['Finance Head','Accountant','admin','Admin'].includes(role));
+}
 
 export function CreditReceivablesLedger({data,branches,allowSettlement=false,branchOnly=false,historyReady=true,evidenceIncomplete=false}:{
   data:RegisterData;branches:BranchLabel[];allowSettlement?:boolean;branchOnly?:boolean;historyReady?:boolean;evidenceIncomplete?:boolean;
@@ -109,11 +115,14 @@ export function CreditReceivablesLedger({data,branches,allowSettlement=false,bra
     && (row.client+' '+row.reference).toLowerCase().includes(search.trim().toLowerCase()));
   const rows = scope.filter(row => (!row.businessDate || row.businessDate <= date))
     .map(row => {
-      const balance = date < today && (!historyReady || branchOnly) ? null : receivableBalanceAt(row,data.repayments,date,today);
+      const balance = date < today && (!historyReady || branchOnly) ? null : receivableBalanceAt(row,data.repayments,date,today,data.writeoffs);
       const ageing = balance ? receivableAgeing(row.dueDate,date) : '';
+      const lossesAtDate = sumEodAmounts(data.writeoffs.filter(loss=>loss.receivableId===row.id && loss.businessDate<=date).map(loss=>loss.amountUGX));
+      const collectionsAtDate = sumEodAmounts(data.repayments.filter(p=>p.receivableId===row.id && p.businessDate<=date).map(p=>p.amountUGX));
       const reportStatus = date >= today ? row.status : balance === null ? 'unverified' : balance === 0
-        ? (row.reversalDate && row.reversalDate <= date ? 'reversed' : 'paid') : balance < row.originalUGX ? 'partial' : 'outstanding';
-      return {...row,balance,ageing,reportStatus};
+        ? row.reversalDate && row.reversalDate <= date ? 'reversed' : lossesAtDate ? collectionsAtDate || row.carriedUGX ? 'closed_mixed' : 'written_off' : 'paid'
+        : lossesAtDate ? 'partial_writeoff' : balance < row.originalUGX ? 'partial' : 'outstanding';
+      return {...row,balance,ageing,reportStatus,lossesAtDate,collectionsAtDate};
     }).filter(row => status==='all'||row.reportStatus===status)
     .sort((a,b) => b.businessDate.localeCompare(a.businessDate) || a.reference.localeCompare(b.reference));
   const ids = new Set(scope.map(row => row.id));
@@ -136,6 +145,7 @@ export function CreditReceivablesLedger({data,branches,allowSettlement=false,bra
   const exportRows = () => rows.map(item => ({
     'Reporting date':date,'Receipt or invoice':item.reference,Customer:item.client,Branch:label(branches,item.branchId),
     'Credit date':item.businessDate,'Due date':item.dueDate,'Original UGX':item.originalUGX,
+    'Paid UGX':item.collectionsAtDate+item.carriedUGX,'Written off UGX':item.lossesAtDate,
     'Outstanding UGX':item.balance ?? 'Unverified',Ageing:item.ageing,Status:item.reportStatus
   }));
   return <section aria-label="Credit receivables ledger" className="rounded-2xl border border-zinc-200 bg-white p-4 text-zinc-900 space-y-4">
@@ -150,7 +160,7 @@ export function CreditReceivablesLedger({data,branches,allowSettlement=false,bra
         {branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
       <label>Customer or invoice<input className={field} value={search} onChange={e=>setSearch(e.target.value)}/></label>
       <label>Status<select className={field} value={status} onChange={e=>setStatus(e.target.value)}>
-        {['all','outstanding','partial','paid','reversed','defaulted'].map(value=><option key={value} value={value}>{value==='all'?'All statuses':value}</option>)}</select></label>
+        {['all','outstanding','partial','partial_writeoff','paid','written_off','closed_mixed','reversed','defaulted'].map(value=><option key={value} value={value}>{value==='all'?'All statuses':value.replaceAll('_',' ')}</option>)}</select></label>
       <label>Collections from<input className={field} type="date" value={from} max={date} onChange={e=>setFrom(e.target.value)}/></label>
       <label>Reporting date<input className={field} type="date" value={date} min={branchOnly?today:undefined} max={today} onChange={e=>setDate(e.target.value)}/></label>
       <TreasuryLedgerExports filename={'receivables-ageing-'+date} disabled={!validPeriod||!rows.length} rows={exportRows}/>
@@ -159,11 +169,14 @@ export function CreditReceivablesLedger({data,branches,allowSettlement=false,bra
       <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{[...buckets].map(([bucket,amount])=><div key={bucket} className="rounded-lg bg-zinc-50 p-2 text-sm"><dt>{bucket}</dt><dd className="font-semibold">{money(amount)}</dd></div>)}</dl>
       {rows.some(row=>row.balance===null) && <p role="status">Some historical balances could not be reconstructed from the available payment and correction history.</p>}
       <div className="min-w-0"><table className="finance-stack-table w-full text-left text-sm text-zinc-900">
-        <thead className="bg-zinc-50 text-zinc-700"><tr>{['Receipt or invoice','Customer or institution','Branch','Original UGX','Outstanding UGX','Due date','Ageing','Status'].map(title=><th key={title} className="p-3 text-zinc-900">{title}</th>)}</tr></thead>
+        <thead className="bg-zinc-50 text-zinc-700"><tr>{['Receipt or invoice','Customer or institution','Branch','Original UGX','Paid UGX','Written off UGX','Outstanding UGX','Due date','Ageing','Status'].map(title=><th key={title} className="p-3 text-zinc-900">{title}</th>)}</tr></thead>
         <tbody className="text-zinc-900">{rows.slice(page*50,page*50+50).map(item=><tr key={item.id} className="border-t border-zinc-100">
           <td data-label="Receipt or invoice" className="p-3 text-zinc-900"><button className="font-semibold text-emerald-800 underline" onClick={()=>setSelected(item.id)}>{item.reference}</button></td>
           <td data-label="Customer or institution" className="p-3 text-zinc-900">{item.client}</td><td data-label="Branch" className="p-3 text-zinc-900">{label(branches,item.branchId)}</td>
-          <td data-label="Original (UGX)" className="p-3 text-zinc-900">{item.originalUGX.toLocaleString()}</td><td data-label="Outstanding (UGX)" className="p-3 font-semibold text-zinc-900">{item.balance?.toLocaleString()??'Unverified'}</td>
+          <td data-label="Original (UGX)" className="p-3 text-zinc-900">{item.originalUGX.toLocaleString()}</td>
+          <td data-label="Paid (UGX)" className="p-3">{(item.collectionsAtDate+item.carriedUGX).toLocaleString()}</td>
+          <td data-label="Written off (UGX)" className="p-3">{item.lossesAtDate.toLocaleString()}</td>
+          <td data-label="Outstanding (UGX)" className="p-3 font-semibold text-zinc-900">{item.balance?.toLocaleString()??'Unverified'}</td>
           <td data-label="Due date" className="p-3 text-zinc-900">{item.dueDate||'Terms missing'}</td><td data-label="Ageing" className="p-3 text-zinc-900">{item.ageing}</td><td data-label="Status" className="p-3 capitalize">{item.reportStatus}</td>
         </tr>)}</tbody></table></div>
       {!rows.length && <p>No saved receivables match these filters.</p>}
@@ -188,29 +201,38 @@ export function CreditReceivablesLedger({data,branches,allowSettlement=false,bra
       {!exceptions.length && !evidenceIncomplete && <p className="mt-2 text-sm">No exceptions found in the available evidence.</p>}
     </details>
     {row && <ReceivableDetail key={row.id} row={row} branches={branches} payments={data.repayments.filter(p=>p.receivableId===row.id)}
-      canSettle={!!profile && allowSettlement && row.canCollect && canCollectAtBranch(profile,row.branchId)} onClose={()=>setSelected('')}/>}
+      writeoffs={data.writeoffs.filter(p=>p.receivableId===row.id)}
+      canSettle={!!profile && allowSettlement && row.canCollect && canCollectAtBranch(profile,row.branchId)}
+      canWriteOff={!!profile && allowSettlement && row.canCollect && canWriteOffAtBranch(profile,row.branchId)} onClose={()=>setSelected('')}/>}
   </section>;
 }
 
-function ReceivableDetail({row,branches,payments,canSettle,onClose}:{
-  key?:string;  row:PortfolioReceivable;branches:BranchLabel[];payments:RegisterData['repayments'];canSettle:boolean;onClose:()=>void;
+function ReceivableDetail({row,branches,payments,writeoffs,canSettle,canWriteOff,onClose}:{
+  key?:string; row:PortfolioReceivable;branches:BranchLabel[];payments:RegisterData['repayments'];
+  writeoffs:RegisterData['writeoffs'];canSettle:boolean;canWriteOff:boolean;onClose:()=>void;
 }) {
   const { profile } = useAuth();
   const tenantId = profile?.tenantId || '';
-  const [showForm,setShowForm] = useState(false);
+  const [showForm,setShowForm] = useState<'payment'|'writeoff'|''>('');
   return createPortal(<div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/45 p-3">
     <section role="dialog" aria-modal="true" aria-labelledby="receivable-title" className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 text-zinc-900 shadow-xl sm:p-6">
       <button className={button+' float-right'} onClick={onClose}>Close</button>
       <h4 id="receivable-title" className="pr-20 text-lg font-bold">{row.reference}</h4>
       <p>{row.client} · {label(branches,row.branchId)}</p>
-      <dl className="my-4 grid gap-2 sm:grid-cols-3 text-sm"><div><dt>Original credit</dt><dd className="font-semibold">{money(row.originalUGX)}</dd></div>
+      <dl className="my-4 grid gap-2 sm:grid-cols-4 text-sm"><div><dt>Original credit</dt><dd className="font-semibold">{money(row.originalUGX)}</dd></div>
         <div><dt>Recorded collections</dt><dd className="font-semibold">{money(sumEodAmounts(payments.map(p=>p.amountUGX)))}</dd></div>
+        <div><dt>Written off</dt><dd className="font-semibold">{money(row.writtenOffUGX)}</dd></div>
         <div><dt>Outstanding</dt><dd className="font-semibold">{money(row.outstandingUGX)}</dd></div></dl>
       {row.carriedUGX>0&&<p className="my-2 text-sm">Applied from the original receipt · {money(row.carriedUGX)}</p>}
       {row.refundDueUGX>0&&<p className="my-2 text-sm font-semibold text-amber-900">Refund obligation recorded · {money(row.refundDueUGX)}</p>}
       {payments.length>0 && <ul aria-label="Settlement history" className="my-3 space-y-2 text-sm">{payments.map(payment=><li key={payment.id}>{payment.businessDate || 'Date unavailable'} · {payment.destination} · {payment.reference} · {money(payment.amountUGX)}</li>)}</ul>}
-      {showForm && profile ? <ReceivableSettlementForm row={row} branches={branches} tenantId={tenantId} actorId={profile.uid}/>
-        : canSettle && <button className={button+' bg-emerald-800 text-white'} onClick={()=>setShowForm(true)}>Record collection</button>}
+      {writeoffs.length>0 && <ul aria-label="Bad debt history" className="my-3 space-y-2 text-sm">{writeoffs.map(loss=><li key={loss.id}>{loss.businessDate} · Bad debt write-off · {money(loss.amountUGX)} · {loss.reason} · {loss.supportingReference}</li>)}</ul>}
+      {showForm==='payment' && profile && <ReceivableSettlementForm row={row} branches={branches} tenantId={tenantId} actorId={profile.uid}/>}
+      {showForm==='writeoff' && profile && <BadDebtWriteOffForm row={row} tenantId={tenantId} actorId={profile.uid}/>}
+      {!showForm && <div className="flex flex-wrap gap-2">
+        {canSettle && <button className={button+' bg-emerald-800 text-white'} onClick={()=>setShowForm('payment')}>Process Payment</button>}
+        {canWriteOff && <button className={button+' bg-amber-800 text-white'} onClick={()=>setShowForm('writeoff')}>Write Off Bad Debt</button>}
+      </div>}
     </section>
   </div>,document.body);
 }
@@ -281,4 +303,49 @@ function ReceivableSettlementForm({row,tenantId,actorId,branches}:{
   return <><ReceivableSettlementFields {...{destinations,amount,account,reference,error,busy}} posted={posted!==null}
     onAmount={setAmount} onAccount={setAccount} onReference={setReference} onSubmit={submit}/>
     {posted!==null && <p role="status" className="my-2 font-semibold text-emerald-800">Collection recorded. Remaining balance {money(posted)}.</p>}</>;
+}
+
+function BadDebtWriteOffForm({row,tenantId,actorId}:{row:PortfolioReceivable;tenantId:string;actorId:string}) {
+  const [amount,setAmount]=useState(''), [reason,setReason]=useState(''), [supportingReference,setSupportingReference]=useState('');
+  const [confirm,setConfirm]=useState(false), [busy,setBusy]=useState(false), [error,setError]=useState('');
+  const [posted,setPosted]=useState<number|null>(null);
+  const busyRef=useRef(false), intent=useRef({key:'',requestId:''});
+  const accountingDate=kampalaBusinessDate();
+  const value=Number(amount);
+  const valid=Number.isSafeInteger(value) && value>0 && value<=row.outstandingUGX &&
+    reason.trim().length>=10 && supportingReference.trim().length>=3;
+  async function submit(event:React.FormEvent) {
+    event.preventDefault();
+    if(!confirm){if(valid)setConfirm(true);return;}
+    if(!valid||busyRef.current||posted!==null)return;
+    const key=JSON.stringify([tenantId,row.id,actorId,value,reason.trim(),supportingReference.trim(),accountingDate]);
+    if(intent.current.key!==key){
+      let requestId='';
+      try {requestId=sessionStorage.getItem('bad-debt:'+key)||'';}catch{}
+      requestId ||= crypto.randomUUID();
+      try {sessionStorage.setItem('bad-debt:'+key,requestId);}catch{}
+      intent.current={key,requestId};
+    }
+    busyRef.current=true;setBusy(true);setError('');
+    try {
+      const result=await writeOffBadDebt({tenantId,actorId,receivableId:row.id,amountUGX:value,
+        reason,supportingReference,accountingDate,requestId:intent.current.requestId});
+      try {sessionStorage.removeItem('bad-debt:'+intent.current.key);}catch{}
+      setPosted(result.remainingUGX);
+    } catch(e) {setError(e instanceof Error?e.message:'Unable to finalize the write-off.');}
+    finally {busyRef.current=false;setBusy(false);}
+  }
+  return <form className="grid gap-3 text-sm" onSubmit={submit}>
+    <label>Proposed write-off (UGX)<input className={field} type="number" min="1" max={row.outstandingUGX} step="1" required value={amount}
+      onChange={e=>{setAmount(e.target.value);setConfirm(false);}} disabled={busy||posted!==null}/></label>
+    <label>Reason<textarea className={field} minLength={10} maxLength={500} required value={reason}
+      onChange={e=>{setReason(e.target.value);setConfirm(false);}} disabled={busy||posted!==null}/></label>
+    <label>Supporting reference<input className={field} minLength={3} maxLength={120} required value={supportingReference}
+      onChange={e=>{setSupportingReference(e.target.value);setConfirm(false);}} disabled={busy||posted!==null}/></label>
+    <p>Accounting date: <strong>{accountingDate}</strong></p>
+    {confirm && <p role="alert" className="rounded-lg bg-amber-50 p-3">Confirm {money(value)} as a bad debt expense. This permanently reduces the collectible balance and does not move cash.</p>}
+    {error && <p role="alert" className="text-red-800">{error}</p>}
+    {posted!==null ? <p role="status" className="font-semibold text-emerald-800">Write-off finalized. Remaining balance {money(posted)}.</p>
+      : <button className={button+' bg-amber-800 text-white'} disabled={!valid||busy}>{busy?'Finalizing…':confirm?'Confirm write-off':'Review write-off'}</button>}
+  </form>;
 }
