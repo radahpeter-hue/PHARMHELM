@@ -58,7 +58,7 @@ try{
   try { await page.getByRole('button',{name:'MSK-001'}).click({timeout:10000}); }
   catch (error) { console.error((await page.locator('body').innerText()).slice(0,2500)); throw error; }
   const dialog=page.getByRole('dialog',{name:'MSK-001'});
-  await dialog.getByRole('button',{name:'Record collection'}).click();
+  await dialog.getByRole('button',{name:'Process Payment'}).click();
   const accounts=dialog.getByLabel('Receiving account');
   assert.equal(await accounts.inputValue(),'');
   assert.equal(await dialog.getByRole('button',{name:'Confirm collection'}).isDisabled(),true);
