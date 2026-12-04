@@ -177,7 +177,7 @@ export function CreditReceivablesLedger({data,branches,allowSettlement=false,bra
           <td data-label="Paid (UGX)" className="p-3">{(item.collectionsAtDate+item.carriedUGX).toLocaleString()}</td>
           <td data-label="Written off (UGX)" className="p-3">{item.lossesAtDate.toLocaleString()}</td>
           <td data-label="Outstanding (UGX)" className="p-3 font-semibold text-zinc-900">{item.balance?.toLocaleString()??'Unverified'}</td>
-          <td data-label="Due date" className="p-3 text-zinc-900">{item.dueDate||'Terms missing'}</td><td data-label="Ageing" className="p-3 text-zinc-900">{item.ageing}</td><td data-label="Status" className="p-3 capitalize">{item.reportStatus}</td>
+          <td data-label="Due date" className="p-3 text-zinc-900">{item.dueDate||'Terms missing'}</td><td data-label="Ageing" className="p-3 text-zinc-900">{item.ageing}</td><td data-label="Status" className="p-3 capitalize">{item.reportStatus.replaceAll('_',' ')}</td>
         </tr>)}</tbody></table></div>
       {!rows.length && <p>No saved receivables match these filters.</p>}
       {rows.length>50&&<div className="flex items-center justify-between">

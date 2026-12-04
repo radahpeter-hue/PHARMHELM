@@ -158,6 +158,7 @@ try {
     await setDoc(doc(db,'credit_receivables','bad-debt'),{...row(),receipt_id:'bad-debt-sale'});
     await setDoc(doc(db,'credit_receivables','partial-debt'),{...row(100000),receipt_id:'partial-debt-sale'});
     await setDoc(doc(db,'credit_receivables','race-debt'),{...row(100000),receipt_id:'race-debt-sale'});
+    await setDoc(doc(db,'credit_receivables','other-branch-debt'),{...row(25000),receipt_id:'other-branch-sale',branch_id:'other'});
   });
   const makeLoss=(id,amount,receivableId='bad-debt',extra={})=>({tenantId,receivableId,amountUGX:amount,
     reason:'Documented irrecoverable debt',supportingReference:'CASE-'+id,
@@ -193,6 +194,11 @@ try {
   ]);
   assert.equal(competition.filter(x=>x.status==='fulfilled').length,1);
   assert.equal((await get('credit_receivables','race-debt')).outstanding_ugx,20000);
+  const otherBranch=makeLoss('other-branch',25000,'other-branch-debt');
+  await writeOffBadDebt(otherBranch,finance);
+  assert.equal((await get(paymentCollection,otherBranch.requestId)).branchId,'other');
+  assert.equal((await get('credit_receivables','other-branch-debt')).status,'written_off');
+  assert.equal((await getDocs(query(collection(finance,paymentCollection),where('tenantId','==',tenantId),where('branchId','==','other')))).size,1);
   console.log('PASS bad debt authorization, full and partial write-offs, immutable evidence, payment/write-off concurrency and zero cash movement.');
 } finally {
   await env.cleanup();
