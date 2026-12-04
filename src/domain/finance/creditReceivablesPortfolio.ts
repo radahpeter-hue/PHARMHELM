@@ -5,12 +5,15 @@ import {sumEodAmounts} from '../../utils/eodMoney';
 export type CreditSourceRecord = {id:string;[key:string]:unknown};
 export interface PortfolioReceivable {
  id:string;reference:string;client:string;branchId:string;businessDate:string;
- originalUGX:number;outstandingUGX:number;status:string;
+ originalUGX:number;outstandingUGX:number;writtenOffUGX:number;status:string;
  dueDate:string;debtorId:string;debtorType:'client'|'institution';sourceId:string;
  reversalDate:string;reversedUGX:number;refundDueUGX:number;canCollect:boolean;carriedUGX:number;recognizedDate:string;
 }
 export interface ReceivableRepayment {
  id:string;receivableId:string;reference:string;businessDate:string;amountUGX:number;destination:string;
+}
+export interface ReceivableWriteOff {
+ id:string;receivableId:string;businessDate:string;amountUGX:number;reason:string;supportingReference:string;
 }
 function money(value:unknown, recordId:string, field:string):number {
  if(typeof value!=='number'||!Number.isFinite(value)||value>Number.MAX_SAFE_INTEGER||value<0)throw Error(`Invalid UGX amount in ${field} on credit record ${recordId}.`);
@@ -24,7 +27,7 @@ export function receivableDate(value:unknown):string {
  return isBusinessDate(value) ? value : timestampBusinessDate(value) ?? '';
 }
 /** Saved credit obligations only. Invoices and POS evidence are never added a second time. */
-export function projectCreditReceivables(tenantId:string,records:readonly CreditSourceRecord[],payments:readonly CreditSourceRecord[]=[]) {
+export function projectCreditReceivables(tenantId:string,records:readonly CreditSourceRecord[],payments:readonly CreditSourceRecord[]=[],writeoffs:readonly CreditSourceRecord[]=[]) {
  const ids=new Set<string>(),receipts=new Set<string>();
  const rows:PortfolioReceivable[]=records.map(raw=>{
   if(!raw.id||raw.tenantId!==tenantId||ids.has(raw.id))throw Error('Duplicate or out-of-tenant receivable.');
@@ -35,7 +38,8 @@ export function projectCreditReceivables(tenantId:string,records:readonly Credit
   const originalUGX=money(raw.amount_ugx,raw.id,'amount_ugx');
   const status=String(raw.status||'outstanding').toLowerCase();
   const outstandingUGX=money(raw.outstanding_ugx??(status==='paid'?0:originalUGX),raw.id,'outstanding_ugx');
-  if(outstandingUGX>originalUGX)throw Error('Receivable outstanding exceeds its original credit amount.');
+  const writtenOffUGX=money(raw.writtenOffUGX??0,raw.id,'writtenOffUGX');
+  if(outstandingUGX+writtenOffUGX>originalUGX)throw Error('Receivable outstanding and write-offs exceed its original credit amount.');
   if(['paid','reversed','voided'].includes(status)&&outstandingUGX!==0)throw Error('Paid receivable has a nonzero outstanding balance.');
   const businessDate=receivableDate(raw.created_at||raw.createdAt);
   const explicitDueDate=receivableDate(raw.due_date||raw.dueDate);
@@ -44,12 +48,12 @@ export function projectCreditReceivables(tenantId:string,records:readonly Credit
     || approvedDueDate(businessDate, typeof raw.credit_terms==='string'?raw.credit_terms:null) || '';
   const debtorType=raw.debtorType==='institution'||raw.institution_id?'institution':'client';
   return {id:raw.id,reference:String(raw.invoice_number||raw.receiptNumber||'Credit issued'),client:String(raw.client_name||raw.institution_name||'Unspecified customer'),
-   branchId:String(raw.branch_id||raw.branchId||''),businessDate,originalUGX,outstandingUGX,
+   branchId:String(raw.branch_id||raw.branchId||''),businessDate,originalUGX,outstandingUGX,writtenOffUGX,
    dueDate, recognizedDate:receivableDate(raw.createdAt)||businessDate,
    carriedUGX:typeof raw.carriedCollectionsUGX==='number'?raw.carriedCollectionsUGX:0, debtorType, debtorId:String(raw.debtorId||raw.institution_id||raw.client_id||''),sourceId:receipt,
    reversalDate:receivableDate(raw.reversedAt),reversedUGX:typeof raw.reversedAmount==='number'?raw.reversedAmount:0,
    refundDueUGX:typeof raw.refundDueUGX==='number'?raw.refundDueUGX:0,
-   canCollect:!!receipt && typeof raw.outstanding_ugx==='number' && outstandingUGX>=1 && !['reversed','voided','paid'].includes(status),
+   canCollect:!!receipt && typeof raw.outstanding_ugx==='number' && outstandingUGX>=1 && !['reversed','voided','paid','written_off','closed_mixed'].includes(status),
    status:status==='outstanding'&&outstandingUGX>0&&outstandingUGX<originalUGX?'partial':status};
  });
  const paymentIds=new Set<string>();
@@ -59,9 +63,16 @@ export function projectCreditReceivables(tenantId:string,records:readonly Credit
   return {id:p.id,receivableId:String(p.receivableId),reference:String(p.reference||p.reference_number||'Credit repayment'),businessDate:receivableDate(p.recordedAt||p.processedAt||p.createdAt),
    amountUGX:money(p.amountUGX??p.amount,p.id,'amount'),destination:String(p.destinationName||(p.toPortfolio==='banked'?'Management Bank':'Historical account'))};
  });
+ const writeOffIds=new Set<string>();
+ const writeOffHistory:ReceivableWriteOff[]=writeoffs.filter(p=>p.receivableId&&ids.has(String(p.receivableId))).map(p=>{
+  if(p.tenantId!==tenantId||p.kind!=='writeoff'||p.status!=='finalized'||writeOffIds.has(p.id))throw Error('Invalid bad debt record.');
+  writeOffIds.add(p.id);
+  return {id:p.id,receivableId:String(p.receivableId),businessDate:receivableDate(p.accountingDate),
+   amountUGX:money(p.amountUGX,p.id,'amountUGX'),reason:String(p.reason||''),supportingReference:String(p.supportingReference||'')};
+ });
  const totalOutstandingUGX=sumEodAmounts(rows.map(row=>row.outstandingUGX));
  if(totalOutstandingUGX>Number.MAX_SAFE_INTEGER)throw Error('Receivables balance overflow.');
- return {rows,repayments,totalOutstandingUGX};
+ return {rows,repayments,writeoffs:writeOffHistory,totalOutstandingUGX};
 }
 
 export const ageingBuckets = ['Not yet due', '1 to 30 days', '31 to 60 days', '61 to 90 days', 'Over 90 days', 'Terms missing'] as const;
@@ -72,17 +83,20 @@ export function receivableAgeing(dueDate: string, reportDate: string) {
   return ageingBuckets[days <= 0 ? 0 : days <= 30 ? 1 : days <= 60 ? 2 : days <= 90 ? 3 : 4];
 }
 
-export function receivableBalanceAt(row: PortfolioReceivable, repayments: ReceivableRepayment[], date: string, today: string) {
+export function receivableBalanceAt(row: PortfolioReceivable, repayments: ReceivableRepayment[], date: string, today: string, writeoffs: ReceivableWriteOff[] = []) {
   if (date >= today) return row.outstandingUGX;
   if (!row.recognizedDate) return null;
   if (row.recognizedDate > date) return 0;
   const relevant = repayments.filter(payment => payment.receivableId === row.id);
+  const losses = writeoffs.filter(writeoff => writeoff.receivableId === row.id);
   const allCollections = sumEodAmounts(relevant.map(payment => payment.amountUGX));
   const reversed = ['reversed', 'voided'].includes(row.status);
-  if (relevant.some(payment => !payment.businessDate) || (reversed && !row.reversalDate) ||
-    Math.abs(row.originalUGX - row.carriedUGX - row.reversedUGX - allCollections - row.outstandingUGX) > 0.0001) return null;
+  if (relevant.some(payment => !payment.businessDate) || losses.some(loss => !loss.businessDate) || (reversed && !row.reversalDate) ||
+    Math.abs(row.originalUGX - row.carriedUGX - row.reversedUGX - allCollections - row.writtenOffUGX - row.outstandingUGX) > 0.0001 ||
+    sumEodAmounts(losses.map(loss=>loss.amountUGX)) !== row.writtenOffUGX) return null;
   if (reversed && row.reversalDate <= date) return 0;
-  return sumEodAmounts([row.originalUGX, -row.carriedUGX, ...relevant.filter(payment => payment.businessDate <= date).map(payment => -payment.amountUGX)]);
+  return sumEodAmounts([row.originalUGX, -row.carriedUGX, ...relevant.filter(payment => payment.businessDate <= date).map(payment => -payment.amountUGX),
+    ...losses.filter(loss => loss.businessDate <= date).map(loss => -loss.amountUGX)]);
 }
 
 export interface ReceivableException {
@@ -94,7 +108,7 @@ export interface ReceivableException {
 
 /** Keep ambiguous balances out of the live register and expose their original references for review. */
 export function inspectReceivables(tenantId: string, records: CreditSourceRecord[], payments: CreditSourceRecord[],
-  sales: CreditSourceRecord[], movements?: CreditSourceRecord[], debtors?: Record<'client'|'institution', CreditSourceRecord[]>) {
+  sales: CreditSourceRecord[], movements?: CreditSourceRecord[], debtors?: Record<'client'|'institution', CreditSourceRecord[]>, writeoffs: CreditSourceRecord[] = []) {
   const exceptions: ReceivableException[] = [];
   const sourceOf = (row: CreditSourceRecord) => String(row.receipt_id || row.saleId || row.invoiceId || row.invoice_id || '');
   const counts = new Map<string, number>();
@@ -149,12 +163,13 @@ export function inspectReceivables(tenantId: string, records: CreditSourceRecord
     }
     return valid;
   });
-  const data = projectCreditReceivables(tenantId, saved, selectedPayments);
+  const data = projectCreditReceivables(tenantId, saved, selectedPayments, writeoffs);
   const collectionsByDebt = new Map<string, number>();
   for (const payment of data.repayments) collectionsByDebt.set(payment.receivableId,
     sumEodAmounts([collectionsByDebt.get(payment.receivableId) || 0, payment.amountUGX]));
   for (const row of data.rows) {
-    if (Math.abs(row.originalUGX - row.carriedUGX - row.reversedUGX - row.outstandingUGX - (collectionsByDebt.get(row.id) || 0)) > 0.0001) {
+    if (Math.abs(row.originalUGX - row.carriedUGX - row.reversedUGX - row.writtenOffUGX - row.outstandingUGX - (collectionsByDebt.get(row.id) || 0)) > 0.0001 ||
+      sumEodAmounts(data.writeoffs.filter(loss=>loss.receivableId===row.id).map(loss=>loss.amountUGX)) !== row.writtenOffUGX) {
       exceptions.push({id:'balance_'+row.id, reference:row.reference, branchId:row.branchId, detail:'Saved balance and recorded repayment history differ.'});
     }
   }

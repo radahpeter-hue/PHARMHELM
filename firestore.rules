@@ -457,7 +457,7 @@ service cloud.firestore {
       let reversalPath = /databases/$(database)/documents/pos_credit_reversals/$(row.reversalId);
       let reversal = getAfter(reversalPath).data;
       return !exists(path) && !exists(reversalPath) && correction.createdAt == request.time
-        && correction.originalCreditPosted && receivableId == correction.originalSaleId && before.receipt_id == receivableId
+        && correction.originalCreditPosted && before.get('writtenOffUGX', 0) == 0 && receivableId == correction.originalSaleId && before.receipt_id == receivableId
         && before.tenantId == correction.tenantId && before.branch_id == correction.branchId
         && row.outstanding_ugx == 0 && row.status == 'reversed'
         && row.revisionId == correction.revisionId && row.reversalId == correction.creditReversal.reversalId
@@ -532,7 +532,7 @@ service cloud.firestore {
 
     function verifiedCreditCollection(before, receivableId) {
       let p = get(receivableSettlementPath(before.lastSettlementId)).data;
-      return p.tenantId == before.tenantId && p.receivableId == receivableId
+      return before.get('writtenOffUGX', 0) == 0 && p.tenantId == before.tenantId && p.receivableId == receivableId
         && p.outstandingAfterUGX == before.outstanding_ugx;
     }
     function validCreditRevisionAmounts(reversal, correction, payment) {
@@ -874,9 +874,26 @@ service cloud.firestore {
         && p.outstandingBeforeUGX == before.outstanding_ugx
         && after.outstanding_ugx == p.outstandingAfterUGX && after.outstanding_ugx >= 0
         && after.outstanding_ugx == before.outstanding_ugx - p.amountUGX
-        && after.status == (after.outstanding_ugx == 0 ? 'paid' : 'partial')
+        && after.status == (after.outstanding_ugx == 0 ? (before.get('writtenOffUGX', 0) > 0 ? 'closed_mixed' : 'paid')
+          : (before.get('writtenOffUGX', 0) > 0 ? 'partial_writeoff' : 'partial'))
         && after.lastProcessedAt == request.time
         && after.diff(before).affectedKeys().hasOnly(['outstanding_ugx','status','lastSettlementId','lastProcessedAt']);
+    }
+    function validReceivableRowWriteOff(id, before, after) {
+      let path = receivableSettlementPath(after.lastSettlementId);
+      let p = getAfter(path).data;
+      let remaining = before.outstanding_ugx - p.amountUGX;
+      let total = before.get('writtenOffUGX', 0) + p.amountUGX;
+      let recovered = before.amount_ugx - before.get('carriedCollectionsUGX', 0) - before.get('reversedAmount', 0) - total - remaining;
+      return !exists(path) && p.kind == 'writeoff' && p.recordedAt == request.time
+        && p.receivableId == id && p.tenantId == before.tenantId
+        && before.outstanding_ugx > 0 && before.outstanding_ugx <= before.amount_ugx
+        && !(before.get('status', 'outstanding').lower() in ['paid', 'reversed', 'voided', 'written_off', 'closed_mixed'])
+        && p.outstandingBeforeUGX == before.outstanding_ugx && remaining >= 0 && recovered >= 0
+        && after.outstanding_ugx == remaining && after.writtenOffUGX == total && p.writtenOffAfterUGX == total
+        && after.status == (remaining > 0 ? 'partial_writeoff' : recovered > 0 ? 'closed_mixed' : 'written_off')
+        && after.lastProcessedAt == request.time
+        && after.diff(before).affectedKeys().hasOnly(['outstanding_ugx','writtenOffUGX','status','lastSettlementId','lastProcessedAt']);
     }
     match /finance_receivable_settlements_v1/{requestId} {
       function validSettlement(p) {
@@ -920,7 +937,38 @@ service cloud.firestore {
       allow get: if canViewFinance() && (resource == null || resource.data.tenantId == getUserData().tenantId);
       allow list: if resource.data.tenantId == getUserData().tenantId && (canViewFinance() ||
         ((canViewBranchFinance() || isPOSOperator() || hasCustomModuleView('clients')) && isAssignedToBranch(resource.data.branchId)));
-      allow create: if validSettlement(request.resource.data);
+      function validWriteOff(p) {
+        let debtPath = /databases/$(database)/documents/credit_receivables/$(p.receivableId);
+        let debt = get(debtPath).data;
+        let next = getAfter(debtPath).data;
+        let day = p.accountingDate.split('-');
+        let start = timestamp.date(int(day[0]), int(day[1]), int(day[2])) - duration.value(3, 'h');
+        return requestId.matches('^[A-Za-z0-9_-]{20,100}$') && p.kind == 'writeoff'
+          && p.keys().hasOnly(['tenantId','receivableId','amountUGX','reason','supportingReference','accountingDate',
+            'requestId','actorId','kind','branchId','sourceSaleId','invoiceId','invoiceNumber','customerId','customerName',
+            'outstandingBeforeUGX','outstandingAfterUGX','writtenOffAfterUGX','status','recordedAt'])
+          && p.actorId == request.auth.uid && p.recordedAt == request.time && p.status == 'finalized'
+          && p.accountingDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.time >= start && request.time < start + duration.value(1, 'd')
+          && p.amountUGX is int && p.amountUGX > 0
+          && p.reason is string && p.reason.size() >= 10 && p.reason.size() <= 500
+          && p.supportingReference is string && p.supportingReference.size() >= 3 && p.supportingReference.size() <= 120
+          && canCollectReceivable(p.tenantId, p.branchId) && hasAnyRole(['Finance Head','Accountant','admin','Admin'])
+          && debt.tenantId == p.tenantId && receivableBranch(debt) == p.branchId
+          && (p.sourceSaleId != '' || p.invoiceId != '')
+          && p.sourceSaleId == debt.get('receipt_id', debt.get('saleId', ''))
+          && p.invoiceId == debt.get('invoiceId', debt.get('invoice_id', ''))
+          && p.invoiceNumber == debt.get('invoice_number', debt.get('receiptNumber', ''))
+          && p.customerId == (debt.get('debtorId', null) != null ? debt.debtorId
+            : debt.get('institution_id', null) != null ? debt.institution_id
+            : debt.get('client_id', null) != null ? debt.client_id : '')
+          && p.customerName == debt.get('client_name', debt.get('institution_name', ''))
+          && next.lastSettlementId == requestId && debt.get('lastSettlementId', '') != requestId
+          && p.outstandingBeforeUGX == debt.outstanding_ugx && p.outstandingAfterUGX == next.outstanding_ugx
+          && p.writtenOffAfterUGX == next.writtenOffUGX;
+      }
+      allow create: if request.resource.data.get('kind', '') == 'writeoff'
+        ? validWriteOff(request.resource.data) : validSettlement(request.resource.data);
     }
     function validManagementMovement(id, data, kind) {
       let accountPath = /databases/$(database)/documents/finance_payment_accounts/$(data.accountDocumentId);
@@ -2210,7 +2258,9 @@ service cloud.firestore {
           && isAssignedToBranch(resource.data.branch_id)));
       allow create: if validCreditRecognition(receivableId, request.resource.data);
       allow update: if (request.resource.data.get('lastSettlementId', '') != resource.data.get('lastSettlementId', '')
-        ? validReceivableRowSettlement(receivableId, resource.data, request.resource.data)
+        ? (request.resource.data.get('writtenOffUGX', 0) != resource.data.get('writtenOffUGX', 0)
+          ? validReceivableRowWriteOff(receivableId, resource.data, request.resource.data)
+          : validReceivableRowSettlement(receivableId, resource.data, request.resource.data))
         : atomicCreditUpdate(receivableId));
     }
 

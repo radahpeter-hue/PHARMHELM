@@ -62,6 +62,24 @@ const receipt = (id: string, fields: Record<string, unknown> = {}) => row(id, {
 });
 const statement = (data: ProfitabilityData, branch?: string) => calculateProfitability(data, { tenantId, branchId: branch, range });
 
+test('bad debt accrues only on finalization, once, without reversing sale or COGS', () => {
+  const sale=receipt('credit', {total:500_000,subtotal:500_000,actualSaleCost:300_000,paymentMethod:'institutional_credit',timestamp:'2026-10-10T08:00:00Z'});
+  const loss=row('bad-debt', {kind:'writeoff',status:'finalized',receivableId:'credit',amountUGX:200_000,
+    accountingDate:'2026-12-04',invoiceNumber:'MP-credit'});
+  const data:ProfitabilityData={sales:[sale],finance_receivable_settlements_v1:[loss,
+    row('payment', {receivableId:'credit',amountUGX:300_000,accountingDate:'2026-11-03'}),
+    row('foreign', {...loss,id:'foreign',tenantId:'foreign'})]};
+  const october=calculateProfitability(data,{tenantId,range:{start:'2026-10-01',end:'2026-10-31'}});
+  const november=calculateProfitability(data,{tenantId,range:{start:'2026-11-01',end:'2026-11-30'}});
+  const december=calculateProfitability(data,{tenantId,range:{start:'2026-12-01',end:'2026-12-31'}});
+  assert.equal(october.grossProfit,200_000);
+  assert.equal(november.totals.badDebt,0);
+  assert.equal(december.totals.badDebt,200_000);
+  assert.equal(december.expenses.filter(e=>e.category==='badDebt').length,1);
+  assert.equal(calculateProfitability(data,{tenantId,range:{start:'2026-10-01',end:'2026-12-31'}}).netProfit,0);
+  assert.equal(statement(data,'other-branch').totals.badDebt,0);
+});
+
 test('POS receipt totals recognize cash, mobile money, card, credit and split sales exactly once', () => {
   const sales = ['cash', 'mtn_momo', 'airtel_money', 'card', 'institutional_credit', 'staff_welfare'].map((method, i) =>
     receipt(String(i), {

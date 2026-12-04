@@ -22,6 +22,7 @@ const readSources: { source: Source; label: string; filters?: () => QueryConstra
     { source, label: 'Financial charges', filters: () => [where('movementClass', 'in', profitabilityChargeCodes)] },
   ]),
   { source: 'finance_ledger', label: 'Other finance entries' },
+  { source: 'finance_receivable_settlements_v1', label: 'Bad debt write-offs', filters: () => [where('kind', '==', 'writeoff')] },
 ];
 
 async function readProfitabilityData(tenantId: string) {
