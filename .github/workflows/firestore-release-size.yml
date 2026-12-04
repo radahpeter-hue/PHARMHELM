@@ -31,7 +31,6 @@ jobs:
       - uses: google-github-actions/auth@v2
         with:
           credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
-      - run: npm install --no-save --package-lock=false --ignore-scripts firebase-tools@15.4.0
       - name: Require actual compiled executable to fit the activation limit
         id: candidate
         run: |
