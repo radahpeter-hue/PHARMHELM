@@ -5,6 +5,8 @@ import { resolveActor, authorizeBranch, authorizeOperation } from '../security/a
 import { identifier } from '../security/validation';
 
 type Classification = 'internal_transfer' | 'expense_settlement';
+type BusinessStage = (tx: Transaction, postingId: string) => void;
+type BusinessPrepare = (tx: Transaction, db: Firestore, request: Posting) => Promise<BusinessStage>;
 export type Posting = Readonly<{
   uid: string; tenantId: string; branchId: string; operation: string; key: string; sourceRef: string;
   sourceAccountId: string; destinationAccountId?: string; amountUGX: number; classification: Classification;
@@ -14,7 +16,7 @@ export type PostingResult = { postingId: string; ledgerIds: string[]; replayed: 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** Internal transaction primitive only. Operation-specific services supply validated intent. */
-export async function postFinancial(db: Firestore, request: Posting): Promise<PostingResult> {
+export async function postFinancial(db: Firestore, request: Posting, prepareBusiness?: BusinessPrepare): Promise<PostingResult> {
   const { uid, tenantId, branchId, operation, key, sourceRef, sourceAccountId, destinationAccountId, amountUGX, classification } = request;
   [uid, tenantId, branchId, operation, key, sourceRef, sourceAccountId].forEach(identifier);
   if (destinationAccountId) identifier(destinationAccountId);
@@ -42,7 +44,14 @@ export async function postFinancial(db: Firestore, request: Posting): Promise<Po
       if (prior.get('payloadHash') !== payloadHash) throw new HttpsError('already-exists', 'Request key reused with different details');
       return { ...(prior.get('result') as Omit<PostingResult, 'replayed'>), replayed: true };
     }
-    const [from, to] = await Promise.all([tx.get(fromRef), toRef ? tx.get(toRef) : Promise.resolve(undefined)]);
+    const registry = (id: string) => /^(custom_[A-Za-z0-9_-]+|bank_[a-f0-9]{64})$/.test(id)
+      ? db.collection('finance_portfolios_v1').doc(`${tenantId}__${id}`) : undefined;
+    const fromRegistry = registry(sourceAccountId), toRegistry = destinationAccountId ? registry(destinationAccountId) : undefined;
+    const [from, to, fromPortfolio, toPortfolio] = await Promise.all([
+      tx.get(fromRef), toRef ? tx.get(toRef) : Promise.resolve(undefined),
+      fromRegistry ? tx.get(fromRegistry) : Promise.resolve(undefined),
+      toRegistry ? tx.get(toRegistry) : Promise.resolve(undefined),
+    ]);
     const validate = (snap: typeof from, accountId: string) => {
       const value = snap.data();
       if (!value || value.id !== snap.ref.id || value.tenantId !== tenantId || value.accountId !== accountId || value.currency !== 'UGX' ||
@@ -58,6 +67,18 @@ export async function postFinancial(db: Firestore, request: Posting): Promise<Po
     };
     const source = validate(from, sourceAccountId);
     const destination = to && toRef ? validate(to, destinationAccountId!) : undefined;
+    const validatePortfolio = (snapshot: typeof fromPortfolio, id: string, account: typeof source, outgoing: boolean) => {
+      if (!registry(id)) return;
+      const portfolio = snapshot?.data();
+      if (!portfolio || portfolio.tenantId !== tenantId || portfolio.id !== id || portfolio.status !== 'active' ||
+        portfolio.currency !== 'UGX' || account.portfolioId !== id ||
+        (classification === 'internal_transfer' && (outgoing ? portfolio.allowsTransfersOut !== true : portfolio.allowsTransfersIn !== true)) ||
+        (portfolio.scope?.kind === 'branch' ? portfolio.scope.branchId !== branchId : portfolio.scope?.kind !== 'organisation')) {
+        throw new HttpsError('failed-precondition', 'Portfolio unavailable');
+      }
+    };
+    validatePortfolio(fromPortfolio, sourceAccountId, source, true);
+    if (destination && destinationAccountId) validatePortfolio(toPortfolio, destinationAccountId, destination, false);
     const ledgerRefs = [
       (source.kind === 'bank' ? bankLedger : sourceLedger).doc(`${postingId}_debit`),
       ...(destination ? [(destination.kind === 'bank' ? bankLedger : sourceLedger).doc(`${postingId}_credit`)] : []),
@@ -69,6 +90,8 @@ export async function postFinancial(db: Firestore, request: Posting): Promise<Po
       tx.get(sourceClaim),
     ]);
     if (existingLedgers.some(row => row.exists) || existingRecognition?.exists || existingSource.exists) throw new HttpsError('already-exists', 'Posting already exists');
+    // The operation-specific service must perform every additional policy/employee/expense read here.
+    const stageBusiness = prepareBusiness ? await prepareBusiness(tx, db, request) : undefined;
     if (source.balanceUGX < amountUGX) throw new HttpsError('failed-precondition', 'Insufficient balance');
     if (destination && !Number.isSafeInteger(destination.balanceUGX + amountUGX)) throw new HttpsError('invalid-argument', 'Balance overflow');
     const now = FieldValue.serverTimestamp();
@@ -84,6 +107,7 @@ export async function postFinancial(db: Firestore, request: Posting): Promise<Po
     tx.update(fromRef, { balanceUGX: source.balanceUGX - amountUGX, lastPostingId: ledgerRefs[0].id, updatedAt: now });
     if (recognitionRef) tx.create(recognitionRef, { tenantId, sourceRef, amountUGX, classification: 'expense', postingId, createdAt: now });
     tx.create(sourceClaim, { tenantId, operation, sourceRef, postingId, createdAt: now });
+    stageBusiness?.(tx, postingId);
     const result = { postingId, ledgerIds: ledgerRefs.map(ref => ref.id) };
     tx.create(recordRef, { tenantId, operation, uid, key, payloadHash, result, createdAt: now });
     tx.create(db.collection('backend_financial_audit').doc(identity), {

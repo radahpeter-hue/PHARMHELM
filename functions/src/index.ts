@@ -5,6 +5,7 @@ import { exactObject, identifier } from './security/validation';
 import { verifiedUid } from './security/callable';
 import { readRateLimit, stageRateLimit } from './security/rateLimit';
 import { postFinancial } from './finance/posting';
+import { FieldValue } from 'firebase-admin/firestore';
 
 /** Probe only. No business writes or tenant data are exposed by this endpoint. */
 export const backendProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({ region: 'us-central1', enforceAppCheck: false }, async (request) => {
@@ -37,7 +38,16 @@ export const financeProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({
   if (classification !== 'internal_transfer' && classification !== 'expense_settlement') throw new HttpsError('invalid-argument', 'Invalid classification');
   if (typeof data.amountUGX !== 'number' || typeof data.correlationId !== 'string') throw new HttpsError('invalid-argument', 'Invalid posting');
   return postFinancial(adminDb(), { uid, tenantId, branchId, operation: 'emulator_finance_probe', key,
-    sourceRef, sourceAccountId, destinationAccountId, amountUGX: data.amountUGX, classification, correlationId: data.correlationId });
+    sourceRef, sourceAccountId, destinationAccountId, amountUGX: data.amountUGX, classification, correlationId: data.correlationId },
+  classification === 'expense_settlement' ? async (tx, db, posting) => {
+    const expense = db.collection('management_expenses').doc(`backend_probe_${sourceRef}`);
+    if ((await tx.get(expense)).exists) throw new HttpsError('already-exists', 'Posting already exists');
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const part = (name: string) => parts.find(item => item.type === name)?.value;
+    const accountingDate = `${part('year')}-${part('month')}-${part('day')}`;
+    return (writer, postingId) => writer.create(expense, { tenantId, branchId, amount_ugx: posting.amountUGX,
+      category: 'Staff Welfare', status: 'paid', sourceRef, postingId, accountingDate, createdAt: FieldValue.serverTimestamp() });
+  } : undefined);
 }) : undefined;
 
 /** Emulator-only security boundary exercise; never deployed. */
