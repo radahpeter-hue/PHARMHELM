@@ -1,6 +1,6 @@
 # Mandatory hosted deployment and production cutover prerequisites
 
-The local Level 2 foundation certificate grants no deployment, billing, merge, rules-change or production-write authority. Every item below is unresolved until evidence is attached to a later deployment decision.
+The local Level 2 foundation certificate grants no deployment, billing, merge, rules-change or production-write authority. `.github/workflows/firebase-deploy.yml` runs on pushes to `main`; a merge can trigger a production Firestore rules, index, Storage rules and live Hosting pipeline even when the PR changes no rules source. Do not merge under the current no-deployment instruction. A later merge needs explicit authorization for this consequence or an approved, verified deployment-free path. Every item below is unresolved until evidence is attached to a later deployment decision.
 
 | Gate | Exact evidence or owner action |
 | --- | --- |
