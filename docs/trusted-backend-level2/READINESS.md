@@ -2,7 +2,14 @@
 
 ## Tested scope and verdict
 
-Level 2 is **not complete**. Sublevel 2.1 was certified on GitHub runner [48023912297](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48023912297). Sublevel 2.2 synthetic security tests passed on [48025487493](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48025487493); operation-by-operation authorization parity remains unverified. Sublevel 2.3's synthetic transfer, replay, competing spend and expense tests passed on [48053729467](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48053729467), but its P&L and portfolio registry dependencies are incomplete. Sublevel 2.4, production readiness and hosted certification are incomplete. The branch must remain draft and unmerged.
+**CONDITIONAL GO for local Level 3 implementation, not a production release certificate.** Sublevel 2.1 was certified on [CI 48023912297](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48023912297). Sublevel 2.2's synthetic security boundary passed on [CI 48025487493](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48025487493), while operation-by-operation parity remains work for each migration. Sublevel 2.3's transfer, expense hook, replay, competing spend, inactive portfolio and audit tests passed on [CI 48055339271](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48055339271). Sublevel 2.4's branch CI and local capacity check passed. The branch remains draft and unmerged because hosted deployment, real Welfare operation, full write-path cutover and production data checks remain separate gates.
+
+| Sublevel | Locally verified | Scope remaining |
+| --- | --- | --- |
+| 2.1 | Node 22 TypeScript build, demo-only Admin/Auth/Firestore/Functions, test-only callable, frontend transport | Hosted region and IAM require project access. |
+| 2.2 | Live-emulator actor, tenant, branch, primary/secondary roles, revoke/disable, input, rate cap; maker-checker unit | Legacy owner-email exception, operation policies and custom-realm end-to-end parity. |
+| 2.3 | Atomic UGX debit/credit and expense stage, registry status, deterministic IDs, idempotency, source uniqueness, account balance, concurrent spend and audit | Charges, authorized reversals, complete legacy ledger reconciliation and real Welfare/P&L categorization. |
+| 2.4 | 956 existing unit tests; four backend unit tests; two emulator integration tests; build and local AST check green | Complete indirect writer inventory, hosted rules/IAM/region/backup and live financial/inventory reconciliation. |
 
 Starting main `754284e39934832edcd6cf9c86181b2c29937fa2`; Level 1 audit is draft PR #137. Original Level 1 estimate ~100 hours was not measured here; no precise engineer-hours can be inferred from wall time. Production Spark plan has not been changed and no backend deployed.
 
