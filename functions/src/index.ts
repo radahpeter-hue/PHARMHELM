@@ -9,7 +9,7 @@ export const backendProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({
   }
   try {
     // A fixed, absent document proves that Admin SDK is connected without reading user data.
-    await adminDb().doc('__backend_probe__/connectivity').get();
+    await adminDb().doc('backend_probe_connectivity/probe').get();
     return { ok: true, version: 1 };
   } catch (error) {
     if (error instanceof HttpsError) throw error;
