@@ -41,3 +41,12 @@ jobs:
         run: npm test --prefix functions
       - name: Authenticated callable and Admin SDK emulator test
         run: npm run test:emulator --prefix functions
+      - name: Preserve Firestore rules size baseline
+        run: |
+          test "$(wc -c < firestore.rules)" -eq 285431
+          cp firestore.rules "$RUNNER_TEMP/trusted-backend-release.rules"
+          node scripts/build-firestore-release-rules.mjs "$RUNNER_TEMP/trusted-backend-release.rules"
+          test "$(wc -c < "$RUNNER_TEMP/trusted-backend-release.rules")" -eq 140620
+          java -cp "$HOME/.cache/firebase/emulators/cloud-firestore-emulator-v1.20.2.jar" scripts/RulesCapacityMeasure.java "$RUNNER_TEMP/trusted-backend-release.rules" | tee "$RUNNER_TEMP/rules-measurement.txt"
+          grep -q 'stripped=249984' "$RUNNER_TEMP/rules-measurement.txt"
+          git diff --exit-code -- firestore.rules
