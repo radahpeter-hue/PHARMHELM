@@ -36,7 +36,7 @@ test('atomic transfer, replay, conflict, competing spend and once-only expense e
   assert.equal((await repeat.json()).result.replayed, true);
   assert.equal((await invoke({ ...transfer, amountUGX: 31 })).status, 409);
   assert.equal((await invoke({ ...transfer, key: 'otherkey' })).status, 409);
-  const overspend = await invoke({ ...transfer, key: 'overspend', amountUGX: 100 });
+  const overspend = await invoke({ ...transfer, key: 'overspend', sourceRef: 'overspend', amountUGX: 100 });
   assert.equal((await overspend.json()).error.status, 'FAILED_PRECONDITION');
   const expense = { ...transfer, key: 'expense1', sourceRef: 'welfare1', amountUGX: 40,
     classification: 'expense_settlement', destinationAccountId: undefined };
