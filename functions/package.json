@@ -1,0 +1,22 @@
+{
+  "name": "pharmhelm-trusted-backend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "commonjs",
+  "engines": { "node": "22" },
+  "main": "lib/index.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test": "npm run build && node --test tests/*.test.cjs",
+    "test:emulator": "npm run build && npx --yes firebase-tools@15.4.0 emulators:exec --project demo-pharmhelm-backend --only auth,firestore,functions 'node --test tests/*.emulator.cjs'"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "typescript": "~5.8.2"
+  }
+}

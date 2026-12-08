@@ -1,0 +1,54 @@
+name: Trusted backend local foundation
+
+on:
+  pull_request:
+    paths:
+      - 'functions/**'
+      - 'src/services/backendCallable.ts'
+      - 'firebase.json'
+      - '.github/workflows/trusted-backend-level2.yml'
+  push:
+    branches:
+      - 'feature/trusted-backend-level2'
+
+jobs:
+  backend-emulators:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Install backend dependencies
+        run: npm ci --prefix functions
+      - name: Typecheck and build frontend
+        run: npm run typecheck && npm run build
+      - name: Existing unit tests
+        run: npm test
+      - name: Backend unit tests
+        run: npm test --prefix functions
+      - name: Authenticated callable and Admin SDK emulator test
+        run: npm run test:emulator --prefix functions
+      - name: Existing Welfare rules emulator regression
+        run: npx --yes firebase-tools@15.4.0 emulators:exec --project demo-pharmhelm-backend --only firestore 'node scripts/welfare-foundation-rules-emulator.mjs'
+      - name: Preserve Firestore rules size baseline
+        run: |
+          test "$(wc -c < firestore.rules)" -eq 285431
+          cp firestore.rules "$RUNNER_TEMP/trusted-backend-release.rules"
+          node scripts/build-firestore-release-rules.mjs "$RUNNER_TEMP/trusted-backend-release.rules"
+          test "$(wc -c < "$RUNNER_TEMP/trusted-backend-release.rules")" -eq 140620
+          java -cp "$HOME/.cache/firebase/emulators/cloud-firestore-emulator-v1.20.2.jar" scripts/RulesCapacityMeasure.java "$RUNNER_TEMP/trusted-backend-release.rules" | tee "$RUNNER_TEMP/rules-measurement.txt"
+          grep -q 'stripped=249984' "$RUNNER_TEMP/rules-measurement.txt"
+          git diff --exit-code -- firestore.rules
