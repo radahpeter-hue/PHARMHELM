@@ -41,6 +41,8 @@ jobs:
         run: npm test --prefix functions
       - name: Authenticated callable and Admin SDK emulator test
         run: npm run test:emulator --prefix functions
+      - name: Existing Welfare rules emulator regression
+        run: npx --yes firebase-tools@15.4.0 emulators:exec --project demo-pharmhelm-backend --only firestore 'node scripts/welfare-foundation-rules-emulator.mjs'
       - name: Preserve Firestore rules size baseline
         run: |
           test "$(wc -c < firestore.rules)" -eq 285431

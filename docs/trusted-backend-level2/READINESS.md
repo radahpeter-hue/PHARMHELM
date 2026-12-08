@@ -2,14 +2,14 @@
 
 ## Tested scope and verdict
 
-**CONDITIONAL GO for local Level 3 implementation, not a production release certificate.** Sublevel 2.1 was certified on [CI 48023912297](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48023912297). Sublevel 2.2's synthetic security boundary passed on [CI 48025487493](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48025487493), while operation-by-operation parity remains work for each migration. Sublevel 2.3's transfer, expense hook, replay, competing spend, inactive portfolio and audit tests passed on [CI 48055339271](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48055339271). Sublevel 2.4's branch CI and local capacity check passed. The branch remains draft and unmerged because hosted deployment, real Welfare operation, full write-path cutover and production data checks remain separate gates.
+**Level 2 closeout under review; no Level 3 progression authorized.** CI run [48057517752](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48057517752) passed frontend/backend builds, 956 existing unit tests, four backend unit tests, authenticated security and financial emulator tests, direct client denial on backend-owned evidence paths and unchanged local rules capacity. The shared financial writer inventory and security parity mapping are in `FINANCIAL-WRITER-INVENTORY.md`, `SECURITY-PARITY.md` and `CLOSEOUT.md`. Existing generic financial client write paths are still open, so a complete Welfare bypass exclusion has not been certified. Do not treat green CI as permission to start Level 3 under the owner's gate.
 
 | Sublevel | Locally verified | Scope remaining |
 | --- | --- | --- |
 | 2.1 | Node 22 TypeScript build, demo-only Admin/Auth/Firestore/Functions, test-only callable, frontend transport | Hosted region and IAM require project access. |
-| 2.2 | Live-emulator actor, tenant, branch, primary/secondary roles, revoke/disable, input, rate cap; maker-checker unit | Legacy owner-email exception, operation policies and custom-realm end-to-end parity. |
+| 2.2 | Live-emulator actor, tenant, branch, primary/secondary/custom roles, revoke/disable, input, rate cap; maker-checker unit | Legacy owner-email/token bootstrap exception requires authoritative staff assignment or owner decision before affected operation migration. |
 | 2.3 | Atomic UGX debit/credit and expense stage, registry status, deterministic IDs, idempotency, source uniqueness, account balance, concurrent spend and audit | Charges, authorized reversals, complete legacy ledger reconciliation and real Welfare/P&L categorization. |
-| 2.4 | 956 existing unit tests; four backend unit tests; two emulator integration tests; build and local AST check green | Complete indirect writer inventory, hosted rules/IAM/region/backup and live financial/inventory reconciliation. |
+| 2.4 | 956 existing unit tests; four backend unit tests; two emulator integration tests; finance/Welfare writer map, existing Welfare rules suite and local AST check green | Demonstrate that remaining generic routes cannot bypass a new Welfare settlement; hosted rules/IAM/region/backup and live reconciliation are separately blocked by access. |
 
 Starting main `754284e39934832edcd6cf9c86181b2c29937fa2`; Level 1 audit is draft PR #137. Original Level 1 estimate ~100 hours was not measured here; no precise engineer-hours can be inferred from wall time. Production Spark plan has not been changed and no backend deployed.
 
