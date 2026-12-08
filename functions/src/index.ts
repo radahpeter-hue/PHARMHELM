@@ -13,6 +13,7 @@ export const backendProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({
     return { ok: true, version: 1 };
   } catch (error) {
     if (error instanceof HttpsError) throw error;
+    if (process.env.FUNCTIONS_EMULATOR === 'true') console.error('Probe emulator failure', error);
     throw new HttpsError('unavailable', 'Backend connectivity unavailable');
   }
 }) : undefined;
