@@ -4,6 +4,7 @@ import { resolveActor, authorizeBranch, authorizeOperation } from './security/ac
 import { exactObject, identifier } from './security/validation';
 import { verifiedUid } from './security/callable';
 import { readRateLimit, stageRateLimit } from './security/rateLimit';
+import { postFinancial } from './finance/posting';
 
 /** Probe only. No business writes or tenant data are exposed by this endpoint. */
 export const backendProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({ region: 'us-central1', enforceAppCheck: false }, async (request) => {
@@ -20,6 +21,23 @@ export const backendProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({
     if (process.env.FUNCTIONS_EMULATOR === 'true') console.error('Probe emulator failure', error);
     throw new HttpsError('unavailable', 'Backend connectivity unavailable');
   }
+}) : undefined;
+
+/** Emulator-only posting harness. No arbitrary posting callable exists in hosted exports. */
+export const financeProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({ region: 'us-central1', enforceAppCheck: false }, async (request) => {
+  const uid = await verifiedUid(request);
+  const data = exactObject(request.data, ['tenantId', 'branchId', 'key', 'sourceRef', 'sourceAccountId', 'destinationAccountId', 'amountUGX', 'classification', 'correlationId']);
+  const tenantId = identifier(data.tenantId);
+  const branchId = identifier(data.branchId);
+  const key = identifier(data.key);
+  const sourceRef = identifier(data.sourceRef);
+  const sourceAccountId = identifier(data.sourceAccountId);
+  const destinationAccountId = data.destinationAccountId === undefined ? undefined : identifier(data.destinationAccountId);
+  const classification = data.classification;
+  if (classification !== 'internal_transfer' && classification !== 'expense_settlement') throw new HttpsError('invalid-argument', 'Invalid classification');
+  if (typeof data.amountUGX !== 'number' || typeof data.correlationId !== 'string') throw new HttpsError('invalid-argument', 'Invalid posting');
+  return postFinancial(adminDb(), { uid, tenantId, branchId, operation: 'emulator_finance_probe', key,
+    sourceRef, sourceAccountId, destinationAccountId, amountUGX: data.amountUGX, classification, correlationId: data.correlationId });
 }) : undefined;
 
 /** Emulator-only security boundary exercise; never deployed. */

@@ -4,7 +4,7 @@ These are reusable backend boundaries for future operation-specific services. A 
 
 | Existing rule / source | Invariant | Backend service | Test evidence | Remaining migration requirement |
 | --- | --- | --- | --- | --- |
-| `getUserData`, `staff/{uid}` | Current staff document determines identity, role, tenant and status | `resolveActor` reads staff in business transaction; disabled, duplicate or missing staff denied | Synthetic callable test, including disabled and changed staff | Legacy token fallback and owner-email exceptions require explicit owner approval before operation parity/cutover |
+| `getUserData`, `staff/{uid}` | Current staff document determines identity, role, tenant and status | `resolveActor` reads staff in business transaction; disabled, duplicate or missing staff denied | Synthetic callable test in [CI run 48025487493](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/48025487493), including disabled and changed staff | Legacy token fallback and owner-email exceptions require explicit owner approval before operation parity/cutover |
 | `isTenantMember` | Prevent cross-tenant access | `resolveActor` compares canonical staff tenant with requested tenant | Cross-tenant callable denial | Verify all indirect document paths per operation |
 | `isAssignedToBranch` | Branch assignment or owner/CEO scope | `authorizeBranch` uses canonical branch list and owner/CEO scope | Assigned and other-branch callable tests | Cross-branch transaction checks both endpoints; per-operation scope review |
 | `hasAnyRole` | Primary and secondary roles | `authorizeOperation` checks both | Forged role rejection and secondary role grant/revocation callable cases | Every operation must supply its own permitted roles |
