@@ -13,6 +13,13 @@ test('atomic transfer, replay, conflict, competing spend and once-only expense e
   });
   assert.equal(signup.status, 200);
   const { idToken, localId } = await signup.json();
+  for (const collection of ['backend_idempotency', 'backend_source_claims', 'backend_financial_audit', 'backend_accounting_recognition']) {
+    const direct = await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/demo-pharmhelm-backend/databases/(default)/documents/${collection}/forged`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({ fields: { tenantId: { stringValue: 'finTenant' } } }),
+    });
+    assert.equal(direct.status, 403, `${collection}: ${await direct.text()}`);
+  }
   await db.collection('staff').doc(localId).set({ tenantId: 'finTenant', status: 'active', active: true,
     role: 'Finance Officer', branch_id: 'Masaka', assigned_branches: [], secondaryRoles: [] });
   const account = (id, balanceUGX) => ({ id: `finTenant_${id}`, tenantId: 'finTenant', accountId: id, portfolioId: id, kind: 'petty_cash',

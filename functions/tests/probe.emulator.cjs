@@ -49,9 +49,16 @@ test('authenticated callable reaches Admin Firestore emulator; unauthenticated a
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'hr' })).status, 200);
   await staffRef.update({ secondaryRoles: [] });
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'hr' })).status, 403);
+  const realmRef = testDb.collection('role_realms_of_operation').doc('tenantA_custom_finance');
+  await realmRef.set({ tenantId: 'tenantA', roleType: 'custom', roleName: 'Custom Finance', permissions: { finance: { accessLevel: 'view_functional' } } });
+  await staffRef.update({ role: 'Custom Finance', roleRealmId: realmRef.id });
+  assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'finance' })).status, 200);
+  await realmRef.update({ permissions: { finance: { accessLevel: 'view' } } });
+  assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'finance' })).status, 403);
+  await staffRef.update({ role: 'Finance Officer', roleRealmId: '' });
   await staffRef.update({ active: false });
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'finance' })).status, 403);
   await staffRef.update({ active: true });
-  for (let i = 0; i < 18; i++) assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'finance' })).status, 200);
+  for (let i = 0; i < 17; i++) assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'finance' })).status, 200);
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'finance' })).status, 429);
 });
