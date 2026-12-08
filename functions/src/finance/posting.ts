@@ -58,8 +58,6 @@ export async function postFinancial(db: Firestore, request: Posting): Promise<Po
     };
     const source = validate(from, sourceAccountId);
     const destination = to && toRef ? validate(to, destinationAccountId!) : undefined;
-    if (source.balanceUGX < amountUGX) throw new HttpsError('failed-precondition', 'Insufficient balance');
-    if (destination && !Number.isSafeInteger(destination.balanceUGX + amountUGX)) throw new HttpsError('invalid-argument', 'Balance overflow');
     const ledgerRefs = [
       (source.kind === 'bank' ? bankLedger : sourceLedger).doc(`${postingId}_debit`),
       ...(destination ? [(destination.kind === 'bank' ? bankLedger : sourceLedger).doc(`${postingId}_credit`)] : []),
@@ -71,6 +69,8 @@ export async function postFinancial(db: Firestore, request: Posting): Promise<Po
       tx.get(sourceClaim),
     ]);
     if (existingLedgers.some(row => row.exists) || existingRecognition?.exists || existingSource.exists) throw new HttpsError('already-exists', 'Posting already exists');
+    if (source.balanceUGX < amountUGX) throw new HttpsError('failed-precondition', 'Insufficient balance');
+    if (destination && !Number.isSafeInteger(destination.balanceUGX + amountUGX)) throw new HttpsError('invalid-argument', 'Balance overflow');
     const now = FieldValue.serverTimestamp();
     const base = { tenantId, accountDocumentId: fromRef.id, amount: amountUGX, accountDeltaUGX: -amountUGX,
       type: 'outgoing', movementClass: classification === 'internal_transfer' ? 'transfer_out' : 'expense',
