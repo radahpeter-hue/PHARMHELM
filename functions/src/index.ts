@@ -1,5 +1,9 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { adminDb } from './infrastructure/admin';
+import { resolveActor, authorizeBranch, authorizeOperation } from './security/actor';
+import { exactObject, identifier } from './security/validation';
+import { verifiedUid } from './security/callable';
+import { readRateLimit, stageRateLimit } from './security/rateLimit';
 
 /** Probe only. No business writes or tenant data are exposed by this endpoint. */
 export const backendProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({ region: 'us-central1', enforceAppCheck: false }, async (request) => {
@@ -16,4 +20,23 @@ export const backendProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({
     if (process.env.FUNCTIONS_EMULATOR === 'true') console.error('Probe emulator failure', error);
     throw new HttpsError('unavailable', 'Backend connectivity unavailable');
   }
+}) : undefined;
+
+/** Emulator-only security boundary exercise; never deployed. */
+export const securityProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({ region: 'us-central1', enforceAppCheck: false }, async (request) => {
+  const uid = await verifiedUid(request);
+  const input = exactObject(request.data, ['tenantId', 'branchId', 'operation']);
+  const tenantId = identifier(input.tenantId);
+  const branchId = identifier(input.branchId);
+  if (input.operation !== 'finance' && input.operation !== 'hr') throw new HttpsError('invalid-argument', 'Invalid operation');
+  const operation = input.operation;
+  const database = adminDb();
+  return database.runTransaction(async tx => {
+    const actor = await resolveActor(tx, database, uid, tenantId);
+    const rate = await readRateLimit(tx, database, uid, 'securityprobe', 20);
+    authorizeBranch(actor, branchId);
+    await authorizeOperation(tx, database, actor, operation, operation === 'finance' ? ['Finance Head', 'Finance Officer', 'Accountant', 'CEO'] : ['HR Head', 'HR Manager', 'CEO']);
+    stageRateLimit(tx, rate);
+    return { allowed: true };
+  });
 }) : undefined;
