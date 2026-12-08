@@ -12,6 +12,8 @@ export type Actor = Readonly<{
 
 const validId = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+const validRole = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Za-z0-9 _/-]{1,128}$/.test(value);
 
 /** Must be invoked on the transaction used for a protected write. Never use client role claims. */
 export async function resolveActor(tx: Transaction, db: Firestore, uid: string, tenantId: string): Promise<Actor> {
@@ -23,11 +25,11 @@ export async function resolveActor(tx: Transaction, db: Firestore, uid: string, 
     throw new HttpsError('permission-denied', 'Access denied');
   }
   const branches = [staff.branch_id, staff.default_branch_id, ...(Array.isArray(staff.assigned_branches) ? staff.assigned_branches : [])];
-  if (!validId(staff.role) || branches.some(v => v != null && v !== '' && !validId(v))) {
+  if (!validRole(staff.role) || branches.some(v => v != null && v !== '' && !validId(v))) {
     throw new HttpsError('permission-denied', 'Access denied');
   }
   return { uid, tenantId, role: staff.role,
-    secondaryRoles: Array.isArray(staff.secondaryRoles) ? staff.secondaryRoles.filter(validId) : [],
+    secondaryRoles: Array.isArray(staff.secondaryRoles) ? staff.secondaryRoles.filter(validRole) : [],
     branchIds: [...new Set(branches.filter(validId))],
     ...(validId(staff.roleRealmId) ? { roleRealmId: staff.roleRealmId } : {}) };
 }
