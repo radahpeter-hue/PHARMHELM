@@ -24,6 +24,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { hasAnyRole } from '../utils/roles';
 import { firestoreService } from '../services/firestore';
+import { callBackend } from '../services/backendCallable';
 import { WelfareRecord, CSRProject, Staff } from '../types';
 import { toast } from 'sonner';
 import { clsx, type ClassValue } from 'clsx';
@@ -50,6 +51,10 @@ const Welfare: React.FC = () => {
   const [staff, setStaff] = useState<Staff[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
+  const [personal, setPersonal] = useState<{ cycleYear: number; annualLimitUGX: number; settledUGX: number;
+    remainingUGX: number; history: Array<{ id: string; amountUGX: number; status: string }> } | null>(null);
+  const [personalCycle, setPersonalCycle] = useState<number | null>(null);
+  const [personalError, setPersonalError] = useState('');
 
   const isAdmin = hasAnyRole(profile, ['admin', 'HR Head', 'HR Support Personnel', 'HR Manager', 'owner', 'CEO', 'CEO / MD']);
 
@@ -60,6 +65,17 @@ const Welfare: React.FC = () => {
       firestoreService.subscribeToCollection<CSRProject>('csr', profile.tenantId, setCsr);
     }
   }, [profile?.tenantId]);
+
+  useEffect(() => {
+    const branchId = profile?.branch_id || profile?.default_branch_id;
+    if (!profile?.tenantId || !branchId) return;
+    let live = true;
+    callBackend<{ tenantId: string; branchId: string; cycleYear?: number }, NonNullable<typeof personal>>(
+      'getWelfareSnapshot', { tenantId: profile.tenantId, branchId, ...(personalCycle ? { cycleYear: personalCycle } : {}) })
+      .then(result => { if (live) { setPersonal(result); setPersonalError(''); } })
+      .catch(() => { if (live) { setPersonal(null); setPersonalError('Welfare information is unavailable.'); } });
+    return () => { live = false; };
+  }, [profile?.tenantId, profile?.branch_id, profile?.default_branch_id, personalCycle]);
 
   const handleDelete = async (collection: string, id: string) => {
     if (window.confirm('Are you sure you want to delete this entry?')) {
@@ -97,15 +113,29 @@ const Welfare: React.FC = () => {
                     </div>
                     <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
                       <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1">Welfare Used</p>
-                      <p className="text-xl font-black">UGX {(profile?.welfare_spent || (profile as any)?.welfare_used_ytd || 0).toLocaleString()}</p>
+                      <p className="text-xl font-black">{personal ? `UGX ${personal.settledUGX.toLocaleString()}` : 'Unavailable'}</p>
                     </div>
                     <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
                       <p className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1">Remaining benefit limit</p>
-                      <p className="text-xl font-black text-emerald-300">UGX {((profile?.welfare_limit || 50000) - (profile?.welfare_spent || (profile as any)?.welfare_used_ytd || 0)).toLocaleString()}</p>
+                      <p className="text-xl font-black text-emerald-300">{personal ? `UGX ${personal.remainingUGX.toLocaleString()}` : 'Unavailable'}</p>
                     </div>
+                  </div>
+                  <div className="mt-4 rounded-xl bg-white/5 p-4 text-sm">
+                    {personalError || (personal ? `Cycle ${personal.cycleYear} · Annual limit UGX ${personal.annualLimitUGX.toLocaleString()} · ${personal.annualLimitUGX ? Math.min(100, Math.round(personal.settledUGX / personal.annualLimitUGX * 100)) : 0}% used` : 'Loading Welfare entitlement…')}
                   </div>
                 </div>
               </div>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-5 text-zinc-900">
+                <h3 className="font-bold">My Welfare expenditure history</h3>
+                <label className="mt-3 block text-sm">Cycle year
+                  <input className="ml-2 rounded-lg border px-2 py-1" type="number" min="2020"
+                    max={new Intl.DateTimeFormat('en-GB', {timeZone:'Africa/Kampala',year:'numeric'}).format(new Date())}
+                    value={personalCycle ?? new Intl.DateTimeFormat('en-GB', {timeZone:'Africa/Kampala',year:'numeric'}).format(new Date())}
+                    onChange={event => setPersonalCycle(Number(event.target.value))}/></label>
+                {personal?.history.map(row => <p className="mt-2 border-t pt-2 text-sm" key={row.id}>{row.id} · UGX {row.amountUGX.toLocaleString()} · {row.status}</p>)}
+                {personal && !personal.history.length && <p className="mt-2 text-sm">No settled Welfare expenditure in this cycle.</p>}
+              </section>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <button onClick={() => setActiveTab('leave')} className="group bg-white p-6 rounded-[32px] border border-zinc-200 shadow-sm hover:shadow-xl hover:shadow-zinc-900/5 transition-all text-left">

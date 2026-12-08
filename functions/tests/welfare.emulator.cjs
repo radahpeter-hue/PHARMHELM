@@ -1,0 +1,100 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+
+test('Welfare funding, entitlement, approval, settlement, reversal and direct-write boundary', async () => {
+  assert.equal(process.env.GCLOUD_PROJECT, 'demo-pharmhelm-backend');
+  const db = getFirestore(initializeApp({ projectId: 'demo-pharmhelm-backend' }, 'welfare-fixtures'));
+  const tenantId = `welfare${Date.now()}`, branchId = 'Masaka';
+  const register = async (role) => {
+    const response = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=emulator`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: `${role.replace(/\W/g, '')}-${Date.now()}-${Math.random()}@example.invalid`, password: 'test-password-123', returnSecureToken: true }),
+    });
+    assert.equal(response.status, 200);
+    const { idToken, localId } = await response.json();
+    await db.collection('staff').doc(localId).set({ tenantId, branch_id: branchId, status: 'active', active: true,
+      role, full_name: role, assigned_branches: [], secondaryRoles: [] });
+    return { idToken, uid: localId };
+  };
+  const [maker, checker, employee, outsider] = await Promise.all([
+    register('Finance Officer'), register('CEO'), register('Dispenser'), register('Cashier'),
+  ]);
+  const invoke = async (name, data, user = maker) => {
+    const response = await fetch(`http://127.0.0.1:5001/demo-pharmhelm-backend/us-central1/${name}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(user ? { Authorization: `Bearer ${user.idToken}` } : {}) },
+      body: JSON.stringify({ data: { tenantId, branchId, ...data } }),
+    });
+    return { status: response.status, data: await response.json() };
+  };
+  const account = (id, balanceUGX) => ({ id: `${tenantId}_${id}`, tenantId, accountId: id, portfolioId: id,
+    currency: 'UGX', kind: 'petty_cash', initialized: true, balanceUGX, openingBalanceUGX: balanceUGX,
+    reconciliationReference: `OPEN_${id}`, scope: { kind: 'organisation' } });
+  const portfolio = id => ({ id, tenantId, currency: 'UGX', status: 'active', classification: id === 'custom_welfare' ? 'restricted_internal_fund' : 'cash_equivalent',
+    allowsTransfersIn: true, allowsTransfersOut: true, scope: { kind: 'organisation' } });
+  const source = db.collection('finance_payment_accounts').doc(`${tenantId}_custom_source`);
+  const welfare = db.collection('finance_payment_accounts').doc(`${tenantId}_custom_welfare`);
+  await Promise.all([source.set(account('custom_source', 2000000)), welfare.set(account('custom_welfare', 0)),
+    db.collection('finance_portfolios_v1').doc(`${tenantId}__custom_source`).set(portfolio('custom_source')),
+    db.collection('finance_portfolios_v1').doc(`${tenantId}__custom_welfare`).set(portfolio('custom_welfare'))]);
+  assert.equal((await invoke('configureWelfarePolicy', { annualLimitUGX: 500000, status: 'active', key: 'policy1' }, checker)).status, 200);
+  const funding = { sourceAccountId: 'custom_source', destinationAccountId: 'custom_welfare', amountUGX: 1000000,
+    reference: 'funding1', key: 'funding1' };
+  const initial = await invoke('transferWelfare', funding);
+  assert.equal(initial.status, 200, JSON.stringify(initial));
+  assert.equal((await welfare.get()).get('balanceUGX'), 1000000);
+  assert.equal((await invoke('transferWelfare', funding)).data.result.replayed, true);
+  assert.equal((await welfare.get()).get('balanceUGX'), 1000000);
+  assert.equal((await invoke('transferWelfare', { ...funding, amountUGX: 1 })).status, 409);
+  assert.equal((await invoke('transferWelfare', { ...funding, key: 'outsider', reference: 'outsider' }, outsider)).status, 403);
+  assert.equal((await invoke('transferWelfare', { ...funding, key: 'otherbranch', reference: 'otherbranch', branchId: 'Other' })).status, 403);
+  assert.equal((await invoke('transferWelfare', { ...funding, key: 'otherTenant', reference: 'otherTenant', tenantId: 'otherTenant' })).status, 403);
+
+  const prepare = async (requestId, amountUGX, employeeId = employee.uid) => {
+    const r = await invoke('requestWelfareExpense', { requestId, employeeId, amountUGX, purpose: 'Medical support' });
+    assert.equal(r.status, 200, JSON.stringify(r));
+    assert.equal((await invoke('approveWelfareExpense', { requestId })).status, 412); // maker cannot approve
+    const approval = await invoke('approveWelfareExpense', { requestId }, checker);
+    assert.equal(approval.status, 200, JSON.stringify(approval));
+    return invoke('settleWelfareExpense', { requestId, key: requestId });
+  };
+  assert.equal((await prepare('requestA1', 200000)).status, 200);
+  assert.equal((await welfare.get()).get('balanceUGX'), 800000);
+  assert.equal((await prepare('requestA2', 350000)).status, 412);
+  assert.equal((await welfare.get()).get('balanceUGX'), 800000);
+  assert.equal((await prepare('requestA3', 300000)).status, 200);
+  assert.equal((await welfare.get()).get('balanceUGX'), 500000);
+  const otherEmployee = await register('Dispenser');
+  assert.equal((await prepare('requestB1', 100000, otherEmployee.uid)).status, 200);
+  assert.equal((await welfare.get()).get('balanceUGX'), 400000);
+  const outgoing = await invoke('transferWelfare', { sourceAccountId: 'custom_welfare', destinationAccountId: 'custom_source',
+    amountUGX: 100000, reference: 'outbound1', key: 'outbound1' });
+  assert.equal(outgoing.status, 200, JSON.stringify(outgoing));
+  assert.equal((await welfare.get()).get('balanceUGX'), 300000);
+  const own = await invoke('getWelfareSnapshot', {}, employee);
+  assert.equal(own.status, 200, JSON.stringify(own));
+  assert.equal(own.data.result.remainingUGX, 0);
+  assert.equal(own.data.result.settledUGX, 500000);
+  assert.equal((await invoke('getWelfareSnapshot', { employeeId: otherEmployee.uid }, employee)).status, 403);
+  const adminView = await invoke('getWelfareManagement', {}, checker);
+  assert.equal(adminView.status, 200, JSON.stringify(adminView));
+  assert.equal(adminView.data.result.settlements.filter(s => s.status === 'settled').reduce((n, s) => n + s.amountUGX, 0), 600000);
+  const unauthenticated = await invoke('settleWelfareExpense', { requestId: 'requestA1', key: 'requestA1' }, null);
+  assert.equal(unauthenticated.status, 401);
+  assert.equal((await invoke('settleWelfareExpense', { requestId: 'requestA1', key: 'requestA1' })).data.result.replayed, true);
+
+  for (const collection of ['backend_idempotency', 'backend_financial_audit', 'finance_welfare_policies_v1',
+    'finance_welfare_employee_cycles_v1', 'finance_welfare_requests_v1', 'finance_welfare_settlements_v1', 'finance_welfare_transfers_v1']) {
+    const direct = await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/demo-pharmhelm-backend/databases/(default)/documents/${collection}/forged`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${checker.idToken}` },
+      body: JSON.stringify({ fields: { tenantId: { stringValue: tenantId } } }),
+    });
+    assert.equal(direct.status, 403, `${collection}: ${await direct.text()}`);
+  }
+  assert.equal((await db.collection('management_expenses').where('tenantId', '==', tenantId).get()).size, 3);
+  const reverse = await invoke('reverseWelfareExpense', { requestId: 'requestB1', reason: 'Expense voided' }, checker);
+  assert.equal(reverse.status, 200, JSON.stringify(reverse));
+  assert.equal((await welfare.get()).get('balanceUGX'), 400000);
+  assert.equal((await invoke('reverseWelfareExpense', { requestId: 'requestB1', reason: 'Expense voided' }, checker)).data.result.replayed, true);
+});

@@ -56,6 +56,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { BranchManager } from '../modules/hr/BranchManager';
 import { RolesManager } from '../modules/hr/RolesManager';
 import { uploadFileToObjectStorage } from '../utils/storage';
+import { WelfarePolicySettings } from '../components/finance/WelfarePolicySettings';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -737,6 +738,7 @@ const Settings = () => {
 
       {activeTab === 'system' && settings && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-3"><WelfarePolicySettings /></div>
           {/* Feature Toggles */}
           <div className="lg:col-span-1 space-y-6">
             <div className="bg-white p-6 rounded-3xl border border-zinc-200 shadow-sm">
@@ -925,7 +927,7 @@ const Settings = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-zinc-500 mb-1 block">Annual Welfare Allocation (UGX)</label>
+                    <label className="text-xs font-bold text-zinc-500 mb-1 block">Legacy POS Welfare benefit limit (UGX)</label>
                     <input 
                       type="number"
                       value={isNaN(settings.operationalConfig?.pos?.welfareAllocationDefault!) ? '' : settings.operationalConfig?.pos?.welfareAllocationDefault}

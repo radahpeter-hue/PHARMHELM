@@ -628,7 +628,7 @@ service cloud.firestore {
         'client_credit_ledger', 'institution_credit_ledger', 'supplier_credit_ledger',
         'petty_cash_ledger', 'finance_payment_accounts', 'cash_grn_payments', 'cashTransfers', 'invoices', 'procurement_invoices', 'creditLedger', 'creditPayments', 'financial_posting_audit', 'financial_metrics', 'management_expenses',
         'audit_logs', 'sale_revisions', 'pos_sale_revision_requests', 'pos_payment_reversals', 'pos_welfare_reversals', 'pos_credit_reversals', 'pos_quotation_reversals'
-      ] || collectionName.matches('finance_.*_v1');
+      ] || collectionName.matches('finance_.*_v1|backend_.*');
     }
 
     function canPostManagementCash() {
@@ -959,7 +959,8 @@ service cloud.firestore {
       let transferDebit = movement.get('movementClass', '') == 'transfer_out';
       let supplier = movement.get('supplierPosting', '') in ['cash', 'credit'];
       let branchExpense = !supplier && movement.get('externalExpenseCollection','') == 'branch_expenses';
-      return ((supplier && canSettleSupplier(before.tenantId) && eligibleSupplierAccount(before,movement.fundingBranchId))
+      return before.accountId != 'custom_welfare'
+        && ((supplier && canSettleSupplier(before.tenantId) && eligibleSupplierAccount(before,movement.fundingBranchId))
         || (!supplier && isTenantMember(before.tenantId) && activePortfolioAccount(before)
           && ((branchExpense && before.accountId == 'system_petty_cash_' + before.scope.branchId)
             || (!branchExpense && ((movement.get('eodChannel','') != '' && validBranchEodMovement(after.lastPostingId,movement))
