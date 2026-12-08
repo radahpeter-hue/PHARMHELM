@@ -11,7 +11,8 @@ Audit date: 8 December 2026. Inspected repository commit: `754284e39934832edcd6c
 | Item | Observed result | Evidence and limitation |
 | --- | --- | --- |
 | Default branch and SHA | `main`, `754284e39934832edcd6cf9c86181b2c29937fa2` | Fresh clone and `git log -1`; 12.1 merge PR #134. |
-| Live Hosting build | `f40f3a373bbe9f921c3ad223d6aefe7b5ac4b413` | On 8 December, `https://mp.pharmhelm.com/` served `index-CVpX_hGw.js`; that bundle contains this literal `VITE_BUILD_SHA`. This is verifiable **frontend** deployment, not active rules or database certification. |
+| Latest successful deployment workflow | [Run 46970165967](https://github.com/radahpeter-hue/PHARMHELM/actions/runs/46970165967) at `754284e39934832edcd6cf9c86181b2c29937fa2` | GitHub Actions API reports completed/success for build and deployment job, including the Hosting step and exact active-rules verification step, on 2 December. Job logs returned HTTP 403 to an unauthenticated request; current target configuration and currently active rules cannot be proven from that result alone. |
+| Live custom-domain Hosting build | `f40f3a373bbe9f921c3ad223d6aefe7b5ac4b413` | On 8 December, `https://mp.pharmhelm.com/` served `index-CVpX_hGw.js`; that bundle contains this literal `VITE_BUILD_SHA`. The domain serving the older bundle **conflicts with the successful newer workflow** and requires project/site mapping and CDN verification. This observation does not establish active rules or database certification. |
 | Named Firestore database | `ai-studio-f7d8654b-e089-425a-a506-38159afe1e75` | `firebase.json`; project `gen-lang-client-0911422817` in `.firebaserc`. **Physical region not found** in repository. |
 | Backend | No `functions/` or Gen 2 deployment entry in `firebase.json`; `server.ts` is the application Express/Vite server, not a trusted Firebase transaction tier. | Repository layout. |
 | Open work | #135 original Welfare funding is unmerged draft; #136 bad debt write-off is unmerged; older draft PRs #88–92 are not the Level 1–11 production baseline. | GitHub open PR metadata, 8 December. Simplified Welfare has no merged implementation. Payroll recovery exists on `main` (`payrollRecovery.ts`), but the reported rejected-period issue needs a production acceptance test. |
@@ -22,7 +23,7 @@ Audit date: 8 December 2026. Inspected repository commit: `754284e39934832edcd6c
 | Local headroom | 16 bytes to repository's historical internal 250,000 local AST guard; 6,016 bytes to 256,000 if used as an approximate reference. | Neither figure certifies hosted executable headroom. Hosted executable count is not exposed by this audit. |
 | Tests | `npm run typecheck` passed; `npm run build` passed; clean `npm test`: 956/956; authenticated Welfare, transfer and receivable emulator sequence returned exit 0. A separate Welfare test on generated counterfactual A returned exit 0. | Emulator printed expected `PERMISSION_DENIED` traces for negative cases. Passing the one Welfare test does **not** prove complete read/security parity for A. Full finance/inventory/CI matrix and hosted certification **not run**. A first concurrent unit-test run raced the release generator rewriting `firestore.rules`, causing transient text-assertion failures; rerun after restoring authored source passed. |
 
-Deployment workflow runs from `main` to build, authenticate, verify active named-database rules, deploy/verify rules if needed, then deploy indexes/Hosting. The live frontend SHA proves `main` is not the served frontend build at inspection time. Active rules SHA, live database ledger reconciliation, billing state, Firestore region and latest workflow success are **unknown** without project credentials and workflow evidence. Do not infer they match either build.
+Deployment workflow runs from `main` to build, authenticate, verify active named-database rules, deploy/verify rules if needed, then deploy indexes/Hosting. Its 2 December run succeeded at `main` SHA `754284e`, yet the live custom domain served the older `f40f3a3` build on 8 December. The precise reason is **unknown**: possible project/site routing, deployment target, CDN or later manual release cannot be established without authenticated project inspection. Current active rules SHA, live ledger reconciliation, billing state and Firestore region remain unknown. Do not infer they match either build.
 
 ## C. Business function inventory and migration register
 
@@ -182,7 +183,7 @@ Sequence: L2 shared trusted core and finance primitives → L3 Welfare proof and
 
 | Priority | Risk or missing evidence | Required action |
 | --- | --- | --- |
-| Critical | Existing `main` and live frontend SHA differ; active rules unknown | Verify active named-database source/fingerprint, Hosting workflow result and production audit before cutover. |
+| Critical | Successful `main` deployment workflow and live custom-domain SHA differ; current active rules unknown | Inspect Firebase Hosting site/project mapping, CDN response and active named-database source/fingerprint before cutover. |
 | Critical | Wildcard rule overlaps can bypass a local `allow write: if false` | Exhaustive effective-permission tests and explicit fallback exclusion across all target collections. |
 | Critical | Shared financial accounts/ledgers retain unmigrated writers | Build complete per-collection writer graph and coordinate locks; don't retire validators prematurely. |
 | High | Admin SDK bypasses rules; tenant IAM is not per-tenant | Server authorization parity, isolated service account, authenticated audit, negative tests. |
