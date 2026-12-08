@@ -1,5 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
 
 test('authenticated callable reaches Admin Firestore emulator; unauthenticated and invalid input fail', async () => {
   assert.equal(process.env.GCLOUD_PROJECT, 'demo-pharmhelm-backend');
@@ -26,14 +28,14 @@ test('authenticated callable reaches Admin Firestore emulator; unauthenticated a
   assert.equal(valid.status, 200, JSON.stringify(await valid.clone().json()));
   assert.deepEqual(await valid.json(), { result: { ok: true, version: 1 } });
 
-  const staffUrl = `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/demo-pharmhelm-backend/databases/(default)/documents/staff/${localId}`;
+  const testDb = getFirestore(initializeApp({ projectId: 'demo-pharmhelm-backend' }, 'synthetic-fixtures'));
+  const staffRef = testDb.collection('staff').doc(localId);
   const fields = {
-    tenantId: { stringValue: 'tenantA' }, status: { stringValue: 'active' }, active: { booleanValue: true },
-    role: { stringValue: 'Finance Officer' }, branch_id: { stringValue: 'Masaka' },
-    secondaryRoles: { arrayValue: { values: [] } }, assigned_branches: { arrayValue: { values: [] } },
+    tenantId: 'tenantA', status: 'active', active: true,
+    role: 'Finance Officer', branch_id: 'Masaka',
+    secondaryRoles: [], assigned_branches: [],
   };
-  const seed = await fetch(staffUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
-  assert.equal(seed.status, 200, await seed.text());
+  await staffRef.set(fields);
   const securityUrl = 'http://127.0.0.1:5001/demo-pharmhelm-backend/us-central1/securityProbe';
   const check = (data) => fetch(securityUrl, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` }, body: JSON.stringify({ data }),
@@ -43,18 +45,13 @@ test('authenticated callable reaches Admin Firestore emulator; unauthenticated a
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Elsewhere', operation: 'finance' })).status, 403);
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'hr' })).status, 403);
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'hr', role: 'CEO' })).status, 400);
-  const secondary = await fetch(staffUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fields: { ...fields, secondaryRoles: { arrayValue: { values: [{ stringValue: 'HR Manager' }] } } } }) });
-  assert.equal(secondary.status, 200);
+  await staffRef.update({ secondaryRoles: ['HR Manager'] });
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'hr' })).status, 200);
-  const revokeSecondary = await fetch(staffUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
-  assert.equal(revokeSecondary.status, 200);
+  await staffRef.update({ secondaryRoles: [] });
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'hr' })).status, 403);
-  const disable = await fetch(staffUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { ...fields, active: { booleanValue: false } } }) });
-  assert.equal(disable.status, 200);
+  await staffRef.update({ active: false });
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'finance' })).status, 403);
-  const enable = await fetch(staffUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
-  assert.equal(enable.status, 200);
+  await staffRef.update({ active: true });
   for (let i = 0; i < 18; i++) assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'finance' })).status, 200);
   assert.equal((await check({ tenantId: 'tenantA', branchId: 'Masaka', operation: 'finance' })).status, 429);
 });
