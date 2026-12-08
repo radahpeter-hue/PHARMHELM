@@ -1,6 +1,8 @@
 node_modules/
 build/
 dist/
+functions/lib/
+.firebase/emulators/
 coverage/
 .DS_Store
 *.log
