@@ -37,6 +37,7 @@ export function WelfareManagementV3() {
   const [employeeId, setEmployeeId] = useState('');
   const [amount, setAmount] = useState('');
   const [purpose, setPurpose] = useState('');
+  const [supportingReference, setSupportingReference] = useState('');
   const [source, setSource] = useState('');
   const [destination, setDestination] = useState(accountId);
   const [reference, setReference] = useState('');
@@ -136,13 +137,14 @@ export function WelfareManagementV3() {
         <button disabled={busy || !source || !destination || source === destination} className={action}>Post internal transfer</button>
       </form>}
       {canOperate && state.policy?.status === 'active' && <form className={section} onSubmit={event => { event.preventDefault(); void execute(() => request('requestWelfareExpense', {
-        employeeId, amountUGX: Number(amount), purpose, requestId: crypto.randomUUID() }), 'Expenditure sent for independent approval.'); }}>
+        employeeId, amountUGX: Number(amount), purpose, supportingReference, requestId: crypto.randomUUID() }), 'Expenditure sent for independent approval.'); }}>
         <h3 className="font-bold">Record Welfare expenditure</h3><div className="grid gap-3 sm:grid-cols-2">
           <label>Eligible employee<select className={field} required value={employeeId} onChange={e => setEmployeeId(e.target.value)}><option value="">Select employee</option>
             {state.employees.map(e => <option value={e.id} key={e.id}>{e.name} · {e.branchId}</option>)}</select></label>
           <div className="text-sm">{selected ? `Annual limit ${cash(state.policy.annualLimitUGX)} · Settled ${cash(selected.settledUGX)} · Remaining ${cash(selected.remainingUGX)}` : 'Select an employee to see remaining entitlement.'}</div>
           <label>Amount (UGX)<input className={field} type="number" min="1" step="1" required value={amount} onChange={e => setAmount(e.target.value)} /></label>
-          <label>Purpose<input className={field} required maxLength={500} value={purpose} onChange={e => setPurpose(e.target.value)} /></label></div>
+          <label>Purpose<input className={field} required maxLength={500} value={purpose} onChange={e => setPurpose(e.target.value)} /></label>
+          <label>Supporting reference (if applicable)<input className={field} maxLength={200} value={supportingReference} onChange={e => setSupportingReference(e.target.value)} /></label></div>
         <p className="text-sm">Available Welfare balance: {cash(state.account?.balanceUGX || 0)}. Approval does not spend money; settlement rechecks both balances.</p>
         <button disabled={busy || !state.account} className={action}>Submit for approval</button>
       </form>}

@@ -91,10 +91,11 @@ export const transferWelfare = hostedOperation(async request => {
 /** Requesting does not move money or consume annual allowance. */
 export const requestWelfareExpense = hostedOperation(async request => {
   const uid = await verifiedUid(request);
-  const input = exactObject(request.data, ['tenantId', 'branchId', 'employeeId', 'amountUGX', 'purpose', 'requestId']);
+  const input = exactObject(request.data, ['tenantId', 'branchId', 'employeeId', 'amountUGX', 'purpose', 'supportingReference', 'requestId']);
   const tenantId = identifier(input.tenantId), branchId = identifier(input.branchId);
   const employeeId = identifier(input.employeeId), requestId = identifier(input.requestId);
   const amountUGX = money(input.amountUGX), purpose = requiredText(input.purpose, 500);
+  const supportingReference = input.supportingReference === undefined || input.supportingReference === '' ? '' : requiredText(input.supportingReference, 200);
   const db = adminDb(), ref = requestRef(db, tenantId, requestId);
   return db.runTransaction(async tx => {
     const actor = await resolveActor(tx, db, uid, tenantId);
@@ -103,11 +104,11 @@ export const requestWelfareExpense = hostedOperation(async request => {
     const [old, employee] = await Promise.all([tx.get(ref), tx.get(db.collection('staff').doc(employeeId))]);
     activeEmployee(employee.data(), tenantId, branchId);
     if (old.exists) {
-      if (old.get('employeeId') !== employeeId || old.get('amountUGX') !== amountUGX || old.get('purpose') !== purpose || old.get('createdBy') !== uid)
+      if (old.get('employeeId') !== employeeId || old.get('amountUGX') !== amountUGX || old.get('purpose') !== purpose || (old.get('supportingReference') || '') !== supportingReference || old.get('createdBy') !== uid)
         throw new HttpsError('already-exists', 'Request ID reused with different details');
       return { id: ref.id, status: old.get('status') as string, replayed: true };
     }
-    tx.create(ref, { tenantId, branchId, employeeId, amountUGX, purpose, requestId, createdBy: uid,
+    tx.create(ref, { tenantId, branchId, employeeId, amountUGX, purpose, supportingReference, requestId, createdBy: uid,
       createdAt: FieldValue.serverTimestamp(), status: 'pending_approval' });
     return { id: ref.id, status: 'pending_approval', replayed: false };
   });
@@ -173,7 +174,7 @@ export const settleWelfareExpense = hostedOperation(async request => {
       const now = FieldValue.serverTimestamp();
       writer.create(expense, { tenantId, branchId, employeeId, category: 'Staff Welfare', amount: amountUGX,
         amount_ugx: amountUGX, status: 'paid', paymentStatus: 'paid', accountingDate: dateNow(),
-        source: 'welfare_settlement', purpose: fresh.get('purpose'), requestId, postingId,
+        source: 'welfare_settlement', purpose: fresh.get('purpose'), supportingReference: fresh.get('supportingReference') || '', requestId, postingId,
         createdBy: fresh.get('createdBy'), approvedBy: fresh.get('approvedBy'), issuedBy: uid,
         createdAt: now, issuedAt: now });
       writer.create(settlement, { tenantId, branchId, employeeId, cycleYear: year, amountUGX,
