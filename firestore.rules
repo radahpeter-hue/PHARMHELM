@@ -2153,7 +2153,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    function nonWelfareExpense(data) { return data.get('category','') != 'Staff Welfare' && data.get('source','') != 'welfare_settlement' && data.get('source','') != 'welfare_reversal' && data.get('accountingClassification','') != 'welfare_reversal'; }
+    function nonWelfareExpense(data) { return data.get('category','') != 'Staff Welfare' && !(data.get('source','') in ['welfare_settlement','welfare_reversal']) && data.get('accountingClassification','') != 'welfare_reversal'; }
     match /branch_expenses/{expenseId} {
       function expenseBranchBelongs(data) {
         return get(/databases/$(database)/documents/branches/$(data.branch_id)).data.tenantId == data.tenantId;
@@ -2295,6 +2295,7 @@ service cloud.firestore {
     }
 
     match /management_expenses/{expenseId} {
+      function genericExpenseId() { return !expenseId.matches('^welfare_.*'); }
       function freshManagementExpensePayment(data) {
         let postingId = 'expense_payment_' + expenseId;
         let path = managementMovementPath('petty_cash', postingId);
@@ -2374,7 +2375,7 @@ service cloud.firestore {
           || data.get('sourceType', '') in ['credit', 'procurement'];
       }
       // A cash GRN creates a payment draft tied to the GRN and invoice in the same commit.
-      allow create: if !expenseId.matches('^welfare_.*') && request.resource.data.get('payrollVersion',0) != 11 && isProcurement()
+      allow create: if genericExpenseId() && request.resource.data.get('payrollVersion',0) != 11 && isProcurement()
         && isTenantMember(request.resource.data.tenantId)
         && expenseId == 'management_payment_draft_' + request.resource.data.grnId
         && request.resource.data.source == 'procurement_cash_grn'
@@ -2386,12 +2387,12 @@ service cloud.firestore {
         && request.resource.data.amount == request.resource.data.amount_ugx
         && request.resource.data.amount > 0
         && validGrnDraftSource(request.resource.data);
-      allow create: if !expenseId.matches('^welfare_.*') && request.resource.data.get('source','') == 'credit_payment' && validCreditDraft(request.resource.data);
-      allow create: if !expenseId.matches('^welfare_.*') && request.resource.data.get('payrollVersion',0) != 11 && isTenantMember(request.resource.data.tenantId) && (isFinance() || isHR())
+      allow create: if genericExpenseId() && request.resource.data.get('source','') == 'credit_payment' && validCreditDraft(request.resource.data);
+      allow create: if genericExpenseId() && request.resource.data.get('payrollVersion',0) != 11 && isTenantMember(request.resource.data.tenantId) && (isFinance() || isHR())
         && nonWelfareExpense(request.resource.data)
         && !supplierDraft(request.resource.data)
         && (!('cashOutflowPostingId' in request.resource.data) || freshManagementExpensePayment(request.resource.data));
-      allow update: if !expenseId.matches('^welfare_.*') && resource.data.get('payrollVersion',0) != 11 && request.resource.data.get('payrollVersion',0) != 11
+      allow update: if genericExpenseId() && resource.data.get('payrollVersion',0) != 11 && request.resource.data.get('payrollVersion',0) != 11
         && nonWelfareExpense(resource.data)
         && isTenantMember(resource.data.tenantId) && request.resource.data.tenantId == resource.data.tenantId
         && !('cashOutflowPostingId' in resource.data)
@@ -2401,10 +2402,10 @@ service cloud.firestore {
               || (request.resource.data.status != 'rejected' && validCreditDraftSettlement(request.resource.data)))
             : isFinance() && !supplierDraft(resource.data) && !supplierDraft(request.resource.data)
               && (!('cashOutflowPostingId' in request.resource.data) || freshManagementExpensePayment(request.resource.data)));
-      allow delete: if !expenseId.matches('^welfare_.*') && isAdmin() && isTenantMember(resource.data.tenantId) && !('cashOutflowPostingId' in resource.data)
+      allow delete: if genericExpenseId() && isAdmin() && isTenantMember(resource.data.tenantId) && !('cashOutflowPostingId' in resource.data)
         && nonWelfareExpense(resource.data)
         && !supplierDraft(resource.data) && resource.data.get('payrollVersion',0) != 11;
-      allow create, update: if !expenseId.matches('^welfare_.*') && request.resource.data.get('payrollVersion',0) == 11
+      allow create, update: if genericExpenseId() && request.resource.data.get('payrollVersion',0) == 11
         && validPayrollDraft(expenseId,request.resource.data);
     }
 
