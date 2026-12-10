@@ -155,7 +155,7 @@ export function WelfareManagementV3() {
       <section className={section}><h3 className="font-bold">Employee Welfare Register</h3><div className="grid gap-2 sm:grid-cols-2"><input className={field} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, ID or branch" />
         <select className={field} aria-label="Filter employee branch" value={branchFilter} onChange={e => setBranchFilter(e.target.value)}><option value="">All authorized branches</option>{[...new Set(state.employees.map(e => e.branchId))].sort().map(id => <option key={id} value={id}>{id}</option>)}</select></div>
         <div className="grid gap-2 sm:grid-cols-2">{employees.map(e => <button key={e.id} className="rounded-xl border p-3 text-left text-sm" onClick={async () => {
-          try { setDetail(await request('getWelfareSnapshot', { employeeId: e.id, cycleYear: cycle || state.year }) as typeof detail); setEmployeeId(e.id); }
+          try { setDetail(await callBackend('getWelfareSnapshot', { tenantId, branchId: e.branchId, employeeId: e.id, cycleYear: cycle || state.year }) as typeof detail); setEmployeeId(e.id); }
           catch (failure) { setError(failure instanceof Error ? failure.message : 'History unavailable'); }
         }}><strong>{e.name}</strong> · {e.id}<p>{e.branchId} · Limit {cash(state.policy?.annualLimitUGX || 0)} · Spent {cash(e.settledUGX)} · Remaining {cash(e.remainingUGX)}</p>
         <p>{state.policy?.annualLimitUGX ? Math.min(100, Math.round(100 * e.settledUGX / state.policy.annualLimitUGX)) : 0}% used · View history</p></button>)}</div>
