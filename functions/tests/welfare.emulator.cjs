@@ -83,6 +83,19 @@ test('Welfare funding, entitlement, approval, settlement, reversal and direct-wr
   const unauthenticated = await invoke('settleWelfareExpense', { requestId: 'requestA1', key: 'requestA1' }, null);
   assert.equal(unauthenticated.status, 401);
   assert.equal((await invoke('settleWelfareExpense', { requestId: 'requestA1', key: 'requestA1' })).data.result.replayed, true);
+  // The generic financial primitive is exposed only in this emulator harness.
+  // Even it must reject a Welfare source or destination without the adapter.
+  const generic = { key: 'generic-bypass', sourceRef: 'generic-bypass', sourceAccountId: 'custom_welfare',
+    amountUGX: 1, classification: 'expense_settlement', correlationId: 'generic-bypass' };
+  assert.equal((await invoke('financeProbe', generic)).status, 403);
+  assert.equal((await invoke('financeProbe', { ...generic, sourceAccountId: 'custom_source',
+    destinationAccountId: 'custom_welfare', classification: 'internal_transfer', key: 'generic-funding' })).status, 403);
+  assert.equal((await welfare.get()).get('balanceUGX'), 300000);
+  const accountPatch = await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/demo-pharmhelm-backend/databases/(default)/documents/finance_payment_accounts/${tenantId}_custom_welfare?updateMask.fieldPaths=balanceUGX`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${checker.idToken}` },
+    body: JSON.stringify({ fields: { balanceUGX: { integerValue: '1' } } }),
+  });
+  assert.equal(accountPatch.status, 403, await accountPatch.text());
 
   for (const collection of ['backend_idempotency', 'backend_financial_audit', 'finance_welfare_policies_v1',
     'finance_welfare_employee_cycles_v1', 'finance_welfare_requests_v1', 'finance_welfare_settlements_v1', 'finance_welfare_transfers_v1']) {
@@ -97,4 +110,12 @@ test('Welfare funding, entitlement, approval, settlement, reversal and direct-wr
   assert.equal(reverse.status, 200, JSON.stringify(reverse));
   assert.equal((await welfare.get()).get('balanceUGX'), 400000);
   assert.equal((await invoke('reverseWelfareExpense', { requestId: 'requestB1', reason: 'Expense voided' }, checker)).data.result.replayed, true);
+  const adjustment = await db.collection('management_expenses').doc(`welfare_reversal_${(await db.collection('finance_welfare_requests_v1').where('requestId', '==', 'requestB1').get()).docs[0].id}`).get();
+  assert.equal(adjustment.get('accountingClassification'), 'welfare_reversal');
+  assert.equal((await db.collection('management_expenses').where('tenantId', '==', tenantId).get()).size, 4);
+  assert.equal((await invoke('configureWelfarePolicy', { annualLimitUGX: 100000, status: 'active', key: 'policy2' }, checker)).status, 200);
+  const reduced = await invoke('getWelfareSnapshot', {}, employee);
+  assert.equal(reduced.status, 200);
+  assert.equal(reduced.data.result.settledUGX, 500000);
+  assert.equal(reduced.data.result.remainingUGX, 0);
 });

@@ -15,6 +15,7 @@ export type Posting = Readonly<{
 export const WELFARE_ACCOUNT_ID = 'custom_welfare';
 export type PostingResult = { postingId: string; ledgerIds: string[]; replayed: boolean };
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+const businessDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 /** Internal transaction primitive only. Operation-specific services supply validated intent. */
 export async function postFinancial(db: Firestore, request: Posting, prepareBusiness?: BusinessPrepare): Promise<PostingResult> {
@@ -104,7 +105,7 @@ export async function postFinancial(db: Firestore, request: Posting, prepareBusi
     const now = FieldValue.serverTimestamp();
     const base = { tenantId, accountDocumentId: fromRef.id, amount: amountUGX, accountDeltaUGX: -amountUGX,
       type: 'outgoing', movementClass: classification === 'internal_transfer' ? 'transfer_out' : 'expense',
-      source: operation, reference_number: sourceRef, postedBy: uid, branchId, createdAt: now, updatedAt: now };
+      source: operation, reference_number: sourceRef, postedBy: uid, branchId, date: businessDate(), createdAt: now, updatedAt: now };
     tx.create(ledgerRefs[0], base);
     if (destination && toRef) {
       tx.create(ledgerRefs[1], { ...base, accountDocumentId: toRef.id, accountDeltaUGX: amountUGX,
