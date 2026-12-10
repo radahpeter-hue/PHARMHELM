@@ -168,4 +168,22 @@ test('Welfare funding, entitlement, approval, settlement, reversal and direct-wr
     invoke('settleWelfareExpense', { requestId, key: requestId })));
   assert.deepEqual(balanceRace.map(row => row.status).sort(), [200, 400]);
   assert.equal((await welfare.get()).get('balanceUGX'), 30000);
+  assert.equal((await invoke('requestWelfareExpense', { requestId: 'zero', employeeId: workerD.uid,
+    amountUGX: 0, purpose: 'Invalid' })).status, 400);
+  const workerF = await register('Dispenser');
+  await approve('fund-shortfall', workerF.uid, 30001);
+  assert.equal((await invoke('settleWelfareExpense', { requestId: 'fund-shortfall', key: 'fund-shortfall' })).status, 400);
+  assert.equal((await welfare.get()).get('balanceUGX'), 30000);
+  const previousYear = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kampala', year: 'numeric' }).format(new Date())) - 1;
+  const cycleId = require('node:crypto').createHash('sha256').update(`${tenantId}\0${workerF.uid}\0${previousYear}`).digest('hex');
+  await db.collection('finance_welfare_employee_cycles_v1').doc(cycleId).set({ tenantId, employeeId: workerF.uid,
+    cycleYear: previousYear, annualLimitUGX: 500000, settledUGX: 200000 });
+  const historical = await invoke('getWelfareSnapshot', { employeeId: workerF.uid, cycleYear: previousYear }, checker);
+  assert.equal(historical.status, 200);
+  assert.equal(historical.data.result.remainingUGX, 300000);
+  assert.equal((await invoke('getWelfareSnapshot', { employeeId: workerF.uid }, checker)).data.result.remainingUGX, 100000);
+  await approve('suspended-policy', workerF.uid, 1000);
+  assert.equal((await invoke('configureWelfarePolicy', { annualLimitUGX: 100000, status: 'suspended', key: 'policy3' }, checker)).status, 200);
+  assert.equal((await invoke('settleWelfareExpense', { requestId: 'suspended-policy', key: 'suspended-policy' })).status, 400);
+  assert.equal((await welfare.get()).get('balanceUGX'), 30000);
 });
