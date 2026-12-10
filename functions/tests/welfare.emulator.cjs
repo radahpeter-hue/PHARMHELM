@@ -72,6 +72,13 @@ test('Welfare funding, entitlement, approval, settlement, reversal and direct-wr
     amountUGX: 100000, reference: 'outbound1', key: 'outbound1' });
   assert.equal(outgoing.status, 200, JSON.stringify(outgoing));
   assert.equal((await welfare.get()).get('balanceUGX'), 300000);
+  const firstLedger = await db.collection('petty_cash_ledger').where('accountDocumentId', '==', welfare.id).get();
+  const posted = firstLedger.docs.filter(row => row.get('tenantId') === tenantId);
+  assert.equal(posted.length, 5);
+  assert.equal(posted.reduce((sum, row) => sum + row.get('accountDeltaUGX'), 0), 300000);
+  assert.equal((await db.collection('backend_financial_audit').where('tenantId', '==', tenantId).get()).size, 5);
+  const expenses = await db.collection('management_expenses').where('tenantId', '==', tenantId).get();
+  assert.equal(expenses.docs.filter(row => row.get('source') === 'welfare_settlement').reduce((sum, row) => sum + row.get('amount_ugx'), 0), 600000);
   const own = await invoke('getWelfareSnapshot', {}, employee);
   assert.equal(own.status, 200, JSON.stringify(own));
   assert.equal(own.data.result.remainingUGX, 0);
