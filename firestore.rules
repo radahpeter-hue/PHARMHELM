@@ -628,7 +628,7 @@ service cloud.firestore {
         'client_credit_ledger', 'institution_credit_ledger', 'supplier_credit_ledger',
         'petty_cash_ledger', 'finance_payment_accounts', 'cash_grn_payments', 'cashTransfers', 'invoices', 'procurement_invoices', 'creditLedger', 'creditPayments', 'financial_posting_audit', 'financial_metrics', 'management_expenses',
         'audit_logs', 'sale_revisions', 'pos_sale_revision_requests', 'pos_payment_reversals', 'pos_welfare_reversals', 'pos_credit_reversals', 'pos_quotation_reversals'
-      ] || collectionName.matches('finance_.*_v1');
+      ] || collectionName.matches('finance_.*_v1|backend_.*');
     }
 
     function canPostManagementCash() {
@@ -959,7 +959,8 @@ service cloud.firestore {
       let transferDebit = movement.get('movementClass', '') == 'transfer_out';
       let supplier = movement.get('supplierPosting', '') in ['cash', 'credit'];
       let branchExpense = !supplier && movement.get('externalExpenseCollection','') == 'branch_expenses';
-      return ((supplier && canSettleSupplier(before.tenantId) && eligibleSupplierAccount(before,movement.fundingBranchId))
+      return before.accountId != 'custom_welfare'
+        && ((supplier && canSettleSupplier(before.tenantId) && eligibleSupplierAccount(before,movement.fundingBranchId))
         || (!supplier && isTenantMember(before.tenantId) && activePortfolioAccount(before)
           && ((branchExpense && before.accountId == 'system_petty_cash_' + before.scope.branchId)
             || (!branchExpense && ((movement.get('eodChannel','') != '' && validBranchEodMovement(after.lastPostingId,movement))
@@ -2152,7 +2153,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    function nonWelfareExpense(data) { return data.get('category','') != 'Staff Welfare'; }
+    function nonWelfareExpense(data) { return data.get('category','') != 'Staff Welfare' && !(data.get('source','') in ['welfare_settlement','welfare_reversal']) && data.get('accountingClassification','') != 'welfare_reversal'; }
     match /branch_expenses/{expenseId} {
       function expenseBranchBelongs(data) {
         return get(/databases/$(database)/documents/branches/$(data.branch_id)).data.tenantId == data.tenantId;
@@ -2294,6 +2295,7 @@ service cloud.firestore {
     }
 
     match /management_expenses/{expenseId} {
+      function genericExpenseId() { return !expenseId.matches('^welfare_.*'); }
       function freshManagementExpensePayment(data) {
         let postingId = 'expense_payment_' + expenseId;
         let path = managementMovementPath('petty_cash', postingId);
@@ -2373,7 +2375,7 @@ service cloud.firestore {
           || data.get('sourceType', '') in ['credit', 'procurement'];
       }
       // A cash GRN creates a payment draft tied to the GRN and invoice in the same commit.
-      allow create: if request.resource.data.get('payrollVersion',0) != 11 && isProcurement()
+      allow create: if genericExpenseId() && request.resource.data.get('payrollVersion',0) != 11 && isProcurement()
         && isTenantMember(request.resource.data.tenantId)
         && expenseId == 'management_payment_draft_' + request.resource.data.grnId
         && request.resource.data.source == 'procurement_cash_grn'
@@ -2385,12 +2387,12 @@ service cloud.firestore {
         && request.resource.data.amount == request.resource.data.amount_ugx
         && request.resource.data.amount > 0
         && validGrnDraftSource(request.resource.data);
-      allow create: if request.resource.data.get('source','') == 'credit_payment' && validCreditDraft(request.resource.data);
-      allow create: if request.resource.data.get('payrollVersion',0) != 11 && isTenantMember(request.resource.data.tenantId) && (isFinance() || isHR())
+      allow create: if genericExpenseId() && request.resource.data.get('source','') == 'credit_payment' && validCreditDraft(request.resource.data);
+      allow create: if genericExpenseId() && request.resource.data.get('payrollVersion',0) != 11 && isTenantMember(request.resource.data.tenantId) && (isFinance() || isHR())
         && nonWelfareExpense(request.resource.data)
         && !supplierDraft(request.resource.data)
         && (!('cashOutflowPostingId' in request.resource.data) || freshManagementExpensePayment(request.resource.data));
-      allow update: if resource.data.get('payrollVersion',0) != 11 && request.resource.data.get('payrollVersion',0) != 11
+      allow update: if genericExpenseId() && resource.data.get('payrollVersion',0) != 11 && request.resource.data.get('payrollVersion',0) != 11
         && nonWelfareExpense(resource.data)
         && isTenantMember(resource.data.tenantId) && request.resource.data.tenantId == resource.data.tenantId
         && !('cashOutflowPostingId' in resource.data)
@@ -2400,10 +2402,10 @@ service cloud.firestore {
               || (request.resource.data.status != 'rejected' && validCreditDraftSettlement(request.resource.data)))
             : isFinance() && !supplierDraft(resource.data) && !supplierDraft(request.resource.data)
               && (!('cashOutflowPostingId' in request.resource.data) || freshManagementExpensePayment(request.resource.data)));
-      allow delete: if isAdmin() && isTenantMember(resource.data.tenantId) && !('cashOutflowPostingId' in resource.data)
+      allow delete: if genericExpenseId() && isAdmin() && isTenantMember(resource.data.tenantId) && !('cashOutflowPostingId' in resource.data)
         && nonWelfareExpense(resource.data)
         && !supplierDraft(resource.data) && resource.data.get('payrollVersion',0) != 11;
-      allow create, update: if request.resource.data.get('payrollVersion',0) == 11
+      allow create, update: if genericExpenseId() && request.resource.data.get('payrollVersion',0) == 11
         && validPayrollDraft(expenseId,request.resource.data);
     }
 
@@ -3765,7 +3767,15 @@ service cloud.firestore {
       allow delete: if isAdmin() && isTenantMember(resource.data.tenantId);
     }
 
+    function legacyPosWelfareAllowed(tenantId) {
+      return !exists(/databases/$(database)/documents/finance_welfare_policies_v1/$(tenantId));
+    }
     match /sales/{saleId} {
+      function newPosWelfareBoundary(sale) {
+        return legacyPosWelfareAllowed(sale.tenantId)
+          || (sale.get('paymentMethod', '') != 'staff_welfare'
+            && sale.get('secondaryPaymentMethod', '') != 'staff_welfare');
+      }
       function isLegacySale(sale) {
         return !("engineVersion" in sale) || sale.engineVersion != 2;
       }
@@ -3788,6 +3798,7 @@ service cloud.firestore {
       allow list: if isTenantMember(resource.data.tenantId);
       allow create: if isPOSOperator()
         && isTenantMember(request.resource.data.tenantId)
+        && newPosWelfareBoundary(request.resource.data)
         && request.resource.data.branchId is string
         && isAssignedToBranch(request.resource.data.branchId)
         && request.resource.data.status == 'completed'
@@ -3810,6 +3821,13 @@ service cloud.firestore {
     }
 
     match /pos_payments/{paymentId} {
+      function newPosWelfarePaymentBoundary(payment) {
+        return legacyPosWelfareAllowed(payment.tenantId)
+          || (payment.paymentMethod != 'staff_welfare'
+            && payment.components.size() > 0
+            && payment.components[0].method != 'staff_welfare'
+            && (payment.components.size() < 2 || payment.components[1].method != 'staff_welfare'));
+      }
       function hasValidPaymentIdentity(paymentId) {
         let payment = request.resource.data;
         return payment.paymentId == paymentId
@@ -3859,6 +3877,7 @@ service cloud.firestore {
       allow list: if isTenantMember(resource.data.tenantId) && canViewFinance();
       allow create: if isPOSOperator()
         && isTenantMember(request.resource.data.tenantId)
+        && newPosWelfarePaymentBoundary(request.resource.data)
         && isAssignedToBranch(request.resource.data.branchId)
         && hasValidPaymentIdentity(paymentId)
         && hasValidPaymentSettlement()

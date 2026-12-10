@@ -7,6 +7,7 @@ import { CreditReceivablesRegister } from '../components/finance/CreditReceivabl
 import { approveBranchExpense, postBranchExpensePayment } from '../services/branchExpensePayment';
 import {useManagementPaymentAccounts} from '../components/finance/ManagementPaymentAccounts';
 import {TreasuryWelfareRecords,useTreasuryWelfareEvidence} from '../components/finance/TreasuryWelfareRecords';
+import {WelfareManagementV3} from '../components/finance/WelfareManagementV3';
 import { EodLegacyShiftReview } from '../components/finance/EodLegacyShiftReview';
 import { withVerifiedLegacyShifts } from '../utils/eodLegacyEvidence';
 import type { LegacyShiftEvidence } from '../services/eodLegacyShiftService';
@@ -2233,7 +2234,7 @@ const ManagementFinance: React.FC<{ settings: SystemSettings | null }> = ({ sett
 const WelfareManagement: React.FC = () => {
   const {profile,hasPermission} = useAuth();
   if (!profile?.tenantId || !hasPermission('finance','view')) return <p role="alert">Finance access is required.</p>;
-  return <WelfareManagementRecords key={profile.tenantId} tenantId={profile.tenantId}/>;
+  return <WelfareManagementV3 key={profile.tenantId}/>;
 };
 
 const WelfareManagementRecords: React.FC<{tenantId:string}> = ({tenantId}) => {

@@ -12,8 +12,10 @@ export type Posting = Readonly<{
   sourceAccountId: string; destinationAccountId?: string; amountUGX: number; classification: Classification;
   correlationId: string;
 }>;
+export const WELFARE_ACCOUNT_ID = 'custom_welfare';
 export type PostingResult = { postingId: string; ledgerIds: string[]; replayed: boolean };
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+const businessDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 /** Internal transaction primitive only. Operation-specific services supply validated intent. */
 export async function postFinancial(db: Firestore, request: Posting, prepareBusiness?: BusinessPrepare): Promise<PostingResult> {
@@ -67,6 +69,12 @@ export async function postFinancial(db: Firestore, request: Posting, prepareBusi
     };
     const source = validate(from, sourceAccountId);
     const destination = to && toRef ? validate(to, destinationAccountId!) : undefined;
+    // A Welfare balance is only moved by the operation-specific adapter. The
+    // emulator's generic posting harness must never become a Welfare backdoor.
+    if ((sourceAccountId === WELFARE_ACCOUNT_ID || destinationAccountId === WELFARE_ACCOUNT_ID) &&
+      !['welfare_transfer', 'welfare_settlement'].includes(operation)) {
+      throw new HttpsError('permission-denied', 'Welfare posting requires its dedicated operation');
+    }
     const validatePortfolio = (snapshot: typeof fromPortfolio, id: string, account: typeof source, outgoing: boolean) => {
       if (!registry(id)) return;
       const portfolio = snapshot?.data();
@@ -97,7 +105,7 @@ export async function postFinancial(db: Firestore, request: Posting, prepareBusi
     const now = FieldValue.serverTimestamp();
     const base = { tenantId, accountDocumentId: fromRef.id, amount: amountUGX, accountDeltaUGX: -amountUGX,
       type: 'outgoing', movementClass: classification === 'internal_transfer' ? 'transfer_out' : 'expense',
-      source: operation, reference_number: sourceRef, postedBy: uid, branchId, createdAt: now, updatedAt: now };
+      source: operation, reference_number: sourceRef, postedBy: uid, branchId, date: businessDate(), createdAt: now, updatedAt: now };
     tx.create(ledgerRefs[0], base);
     if (destination && toRef) {
       tx.create(ledgerRefs[1], { ...base, accountDocumentId: toRef.id, accountDeltaUGX: amountUGX,

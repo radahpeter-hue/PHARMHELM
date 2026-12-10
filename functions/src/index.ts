@@ -6,6 +6,8 @@ import { verifiedUid } from './security/callable';
 import { readRateLimit, stageRateLimit } from './security/rateLimit';
 import { postFinancial } from './finance/posting';
 import { FieldValue } from 'firebase-admin/firestore';
+export { configureWelfarePolicy, transferWelfare, requestWelfareExpense, approveWelfareExpense,
+  settleWelfareExpense, reverseWelfareExpense, getWelfareSnapshot, getWelfareManagement } from './welfare/operations';
 
 /** Probe only. No business writes or tenant data are exposed by this endpoint. */
 export const backendProbe = process.env.FUNCTIONS_EMULATOR === 'true' ? onCall({ region: 'us-central1', enforceAppCheck: false }, async (request) => {

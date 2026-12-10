@@ -22,5 +22,5 @@ export async function verifiedUid(request: CallableRequest): Promise<string> {
 }
 
 export function hostedOperation<Request, Response>(handler: (request: CallableRequest<Request>) => Promise<Response>) {
-  return onCall<Request>(hostedCallableOptions, handler);
+  return onCall<Request>(process.env.FUNCTIONS_EMULATOR === 'true' ? { ...hostedCallableOptions, enforceAppCheck: false, consumeAppCheckToken: false } : hostedCallableOptions, handler);
 }

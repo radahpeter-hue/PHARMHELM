@@ -279,3 +279,16 @@ test('confirmed stock loss records valuation without reducing usable stock twice
   const loss = writes.get('inventoryMovementEvents/product_batches_expired_product_adjustment');
   assert.equal(statement({ inventoryMovementEvents: [{ id: 'loss', ...loss }] }).totals.inventoryLoss, 5000);
 });
+
+test('settled Welfare expense is recognized once and later reversal offsets in its own period', () => {
+  const expense = row('welfare_request', {status:'paid',category:'Staff Welfare',source:'welfare_settlement',
+    amount_ugx:200000,accountingDate:'2026-11-12'});
+  const reversal = row('welfare_reversal_request', {status:'paid',category:'Staff Welfare',source:'welfare_reversal',
+    accountingClassification:'welfare_reversal',originalExpenseId:'welfare_request',
+    amount_ugx:200000,accountingDate:'2026-12-03'});
+  assert.equal(statement({management_expenses:[expense,reversal],petty_cash_ledger:[row('cash', {
+    amount:200000,type:'outgoing',movementClass:'expense',accountDeltaUGX:-200000})]}).totals.payroll,200000);
+  const december = calculateProfitability({management_expenses:[expense,reversal]}, {tenantId,
+    range:{start:'2026-12-01',end:'2026-12-31'}});
+  assert.equal(december.totals.payroll,-200000);
+});

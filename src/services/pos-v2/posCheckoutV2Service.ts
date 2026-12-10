@@ -5,6 +5,8 @@ import type { CheckoutV2Request, PosCheckoutV2CompletedResult } from './posCheck
 
 function validateCheckoutV2Request(request: CheckoutV2Request) {
   if (!request || typeof request !== 'object') throw new PosCheckoutV2Error('INVALID_PRODUCT', 'Checkout request is required.');
+  if (request.paymentMethod === 'staff_welfare' || request.secondaryPaymentMethod === 'staff_welfare')
+    throw new PosCheckoutV2Error('AUTHORIZATION_DENIED', 'New Welfare expenditure must be recorded in Welfare Management.');
   if (!String(request.attemptId || '').trim()) throw new PosCheckoutV2Error('IDEMPOTENCY_CONFLICT', 'A checkout attempt ID is required.');
   if (!String(request.branchId || '').trim()) throw new PosCheckoutV2Error('BRANCH_NOT_AUTHORIZED', 'An active branch is required.');
   if (!Array.isArray(request.items) || request.items.length === 0) throw new PosCheckoutV2Error('INVALID_PRODUCT', 'Checkout requires at least one sale line.');
