@@ -3767,7 +3767,15 @@ service cloud.firestore {
       allow delete: if isAdmin() && isTenantMember(resource.data.tenantId);
     }
 
+    function legacyPosWelfareAllowed(tenantId) {
+      return !exists(/databases/$(database)/documents/finance_welfare_policies_v1/$(tenantId));
+    }
     match /sales/{saleId} {
+      function newPosWelfareBoundary(sale) {
+        return legacyPosWelfareAllowed(sale.tenantId)
+          || (sale.get('paymentMethod', '') != 'staff_welfare'
+            && sale.get('secondaryPaymentMethod', '') != 'staff_welfare');
+      }
       function isLegacySale(sale) {
         return !("engineVersion" in sale) || sale.engineVersion != 2;
       }
@@ -3790,6 +3798,7 @@ service cloud.firestore {
       allow list: if isTenantMember(resource.data.tenantId);
       allow create: if isPOSOperator()
         && isTenantMember(request.resource.data.tenantId)
+        && newPosWelfareBoundary(request.resource.data)
         && request.resource.data.branchId is string
         && isAssignedToBranch(request.resource.data.branchId)
         && request.resource.data.status == 'completed'
@@ -3812,6 +3821,13 @@ service cloud.firestore {
     }
 
     match /pos_payments/{paymentId} {
+      function newPosWelfarePaymentBoundary(payment) {
+        return legacyPosWelfareAllowed(payment.tenantId)
+          || (payment.paymentMethod != 'staff_welfare'
+            && payment.components.size() > 0
+            && payment.components[0].method != 'staff_welfare'
+            && (payment.components.size() < 2 || payment.components[1].method != 'staff_welfare'));
+      }
       function hasValidPaymentIdentity(paymentId) {
         let payment = request.resource.data;
         return payment.paymentId == paymentId
@@ -3861,6 +3877,7 @@ service cloud.firestore {
       allow list: if isTenantMember(resource.data.tenantId) && canViewFinance();
       allow create: if isPOSOperator()
         && isTenantMember(request.resource.data.tenantId)
+        && newPosWelfarePaymentBoundary(request.resource.data)
         && isAssignedToBranch(request.resource.data.branchId)
         && hasValidPaymentIdentity(paymentId)
         && hasValidPaymentSettlement()

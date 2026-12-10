@@ -2519,36 +2519,25 @@ const Sales: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  {POS_CANONICAL_PAYMENT_METHODS.map(option => ({
+                  {POS_CANONICAL_PAYMENT_METHODS.filter(option => option.id !== 'staff_welfare').map(option => ({
                     ...option,
                     icon: option.id === 'cash' ? Banknote
                       : option.id === 'mtn_momo' || option.id === 'airtel_money' ? Smartphone
                         : option.id === 'insurance' ? ShieldCheck
-                          : option.id === 'staff_welfare' ? User : CreditCard,
-                    disabled: option.id === 'staff_welfare' && !isEmployee
+                          : CreditCard
                   })).map(method => (
                     <button
                       key={method.id}
                       onClick={() => setPaymentMethod(method.id as PaymentMethodType)}
-                      disabled={method.disabled}
                       className={cn(
                         "flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all text-center",
                         paymentMethod === method.id 
                           ? "border-emerald-500 bg-emerald-50 text-emerald-700 shadow-lg shadow-emerald-500/10" 
                           : "border-zinc-100 bg-white text-zinc-500 hover:border-zinc-200",
-                        method.disabled && "opacity-30 cursor-not-allowed"
                       )}
                     >
                       <method.icon size={24} />
                       <span className="text-[10px] font-black uppercase leading-tight">{method.label}</span>
-                      {method.id === 'staff_welfare' && isEmployee && (
-                        <span className={cn(
-                          "text-[8px] font-bold block",
-                          totalAmount > welfareBalance ? "text-red-500" : "text-emerald-600"
-                        )}>
-                          Bal: {(welfareBalance || 0).toLocaleString()} {totalAmount > welfareBalance && ' (Insufficient)'}
-                        </span>
-                      )}
                     </button>
                   ))}
                 </div>

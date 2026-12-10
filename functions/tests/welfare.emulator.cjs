@@ -39,6 +39,16 @@ test('Welfare funding, entitlement, approval, settlement, reversal and direct-wr
     db.collection('finance_portfolios_v1').doc(`${tenantId}__custom_source`).set(portfolio('custom_source')),
     db.collection('finance_portfolios_v1').doc(`${tenantId}__custom_welfare`).set(portfolio('custom_welfare'))]);
   assert.equal((await invoke('configureWelfarePolicy', { annualLimitUGX: 500000, status: 'active', key: 'policy1' }, checker)).status, 200);
+  const posSale = async (method, id) => {
+    const response = await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/demo-pharmhelm-backend/databases/(default)/documents/sales?documentId=${id}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${employee.idToken}` },
+      body: JSON.stringify({ fields: { tenantId: { stringValue: tenantId }, branchId: { stringValue: branchId },
+        status: { stringValue: 'completed' }, paymentMethod: { stringValue: method } } }),
+    });
+    return { status: response.status, body: await response.text() };
+  };
+  assert.equal((await posSale('cash', 'pos_cash_positive')).status, 200);
+  assert.equal((await posSale('staff_welfare', 'pos_welfare_denied')).status, 403);
   const funding = { sourceAccountId: 'custom_source', destinationAccountId: 'custom_welfare', amountUGX: 1000000,
     reference: 'funding1', key: 'funding1' };
   const initial = await invoke('transferWelfare', funding);

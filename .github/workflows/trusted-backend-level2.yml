@@ -51,5 +51,6 @@ jobs:
           stripped=$(sed -n 's/.*stripped=\([0-9]*\).*/\1/p' "$RUNNER_TEMP/rules-measurement.txt")
           test -n "$stripped"
           test "$stripped" -lt 256000
-          test "$((stripped - 249984))" -lt 500
+          # Level 3 includes the targeted legacy POS Welfare boundary; keep growth below 1,500 bytes.
+          test "$((stripped - 249984))" -lt 1500
           git diff --exit-code -- firestore.rules
