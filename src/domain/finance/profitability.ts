@@ -40,6 +40,9 @@ const finalized = new Set(['approved', 'issued', 'paid', 'posted', 'completed', 
 const lossEvents = new Set(['EXPIRY', 'DAMAGE', 'WRITE_OFF']);
 const chargeCodes = ['supplier_payment_charge', 'transfer_charge', 'bank_charge', 'bank_transaction_charge',
   'mobile_money_charge', 'mobile_money_transaction_charge', 'financial_service_charge', 'transaction_charge'];
+const sourceIsWelfareReversal = (row: ProfitabilityRecord) => row.source === 'welfare_reversal'
+  && row.accountingClassification === 'welfare_reversal' && row.category === 'Staff Welfare'
+  && typeof row.originalExpenseId === 'string' && row.originalExpenseId.startsWith('welfare_');
 
 export function isProfitabilityCharge(record: ProfitabilityRecord): boolean {
   return record.supplierCharge === true || chargeCodes.includes(code(record.movementClass));
@@ -110,7 +113,9 @@ function expenseEntries(data: ProfitabilityData, tenantId: string): ExpenseEntry
     if (classification === 'excluded') return;
     const amount = amountValue(row.amount_ugx ?? row.cost_ugx ?? row.fine_amount_ugx ?? row.amount ?? row.cost);
     const finalCategory = classification ?? category;
-    add(key, finalCategory, row, amount, expenseDate(row), textValue(row.category) || operatingExpenseLabels[category], receipt(row));
+    const reversal = sourceIsWelfareReversal(row);
+    add(key, finalCategory, row, reversal && amount !== null ? -amount : amount, expenseDate(row),
+      reversal ? 'Welfare expenditure reversal' : textValue(row.category) || operatingExpenseLabels[category], receipt(row));
   };
   for (const [source, category] of scopes) {
     for (const row of rows(source)) {

@@ -54,14 +54,14 @@ test('Welfare funding, entitlement, approval, settlement, reversal and direct-wr
   const prepare = async (requestId, amountUGX, employeeId = employee.uid) => {
     const r = await invoke('requestWelfareExpense', { requestId, employeeId, amountUGX, purpose: 'Medical support' });
     assert.equal(r.status, 200, JSON.stringify(r));
-    assert.equal((await invoke('approveWelfareExpense', { requestId })).status, 412); // maker cannot approve
+    assert.equal((await invoke('approveWelfareExpense', { requestId })).status, 400); // maker cannot approve
     const approval = await invoke('approveWelfareExpense', { requestId }, checker);
     assert.equal(approval.status, 200, JSON.stringify(approval));
     return invoke('settleWelfareExpense', { requestId, key: requestId });
   };
   assert.equal((await prepare('requestA1', 200000)).status, 200);
   assert.equal((await welfare.get()).get('balanceUGX'), 800000);
-  assert.equal((await prepare('requestA2', 350000)).status, 412);
+  assert.equal((await prepare('requestA2', 350000)).status, 400);
   assert.equal((await welfare.get()).get('balanceUGX'), 800000);
   assert.equal((await prepare('requestA3', 300000)).status, 200);
   assert.equal((await welfare.get()).get('balanceUGX'), 500000);

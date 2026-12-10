@@ -79,13 +79,12 @@ function TreasuryWorkspace(){
  const ledgerComplete=workspaceAccounts.length>0&&workspaceAccounts.every(a=>workspaceLedgers.some(l=>l.account.accountId===a.accountId));
  const heading=accountId?(selectedPortfolio?.name||selectedAccount?.name||accountId):(workspace==='bank'?'Bank Portfolio':current?.name)||customPortfolio?.name||'Global Treasury Overview';
  const open=(id:string)=>{setWorkspace(id);setAccountId('');setCreateOpen(false);setBankTab('Unified Ledger');setEntryId('');};
- const positionText=(id:string,balance:number|null)=>loading?'Loading…':error?'Balance unavailable':id==='credit'?credit.loading?'Loading…':credit.error?'Balance unavailable':'UGX '+credit.data!.totalOutstandingUGX.toLocaleString():id==='welfare'?'Reconciliation required':money(balance);
+ const positionText=(id:string,balance:number|null)=>loading?'Loading…':error?'Balance unavailable':id==='credit'?credit.loading?'Loading…':credit.error?'Balance unavailable':'UGX '+credit.data!.totalOutstandingUGX.toLocaleString():money(balance);
  const positions=model.positions.length?model.positions:DEFAULT_TREASURY_PORTFOLIOS.map(p=>({...p,balanceUGX:null,accounts:[],reason:''}));
  const statusFor=(id:string,balance:number|null)=>{
   if(loading||(id==='credit'&&credit.loading))return 'Loading';
   if(error)return 'Unavailable';
   if(id==='credit')return credit.data?'Non-cash receivables':'Unavailable';
-  if(id==='welfare')return 'Reconciliation required';
   return balance===null?'Reconciliation required':'Verified';
  };
  const statuses=positions.map(p=>statusFor(p.id,p.balanceUGX));

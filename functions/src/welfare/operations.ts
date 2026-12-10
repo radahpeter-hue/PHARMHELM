@@ -56,7 +56,9 @@ export const configureWelfarePolicy = hostedOperation(async request => {
     }
     const revision = (old.exists ? Number(old.get('revision')) : 0) + 1;
     if (!Number.isSafeInteger(revision)) throw new HttpsError('failed-precondition', 'Invalid policy revision');
+    const year = yearNow();
     const data = { tenantId, annualLimitUGX: limit, status: input.status, cycle: 'calendar_year', timezone: 'Africa/Kampala',
+      cycleStart: `${year}-01-01`, cycleEnd: `${year}-12-31`,
       revision, updatedBy: uid, updatedAt: FieldValue.serverTimestamp() };
     tx.set(ref, data);
     tx.create(history, { ...data, key, previousLimitUGX: old.exists ? old.get('annualLimitUGX') : null });
@@ -212,8 +214,9 @@ export const reverseWelfareExpense = hostedOperation(async request => {
     const year = Number(record.get('cycleYear')), amountUGX = money(record.get('amountUGX'));
     const cycle = cycleRef(db, tenantId, employeeId, year);
     const expense = db.collection('management_expenses').doc(`welfare_${original.id}`);
-    const [counter, expenseRow, priorMovement] = await Promise.all([tx.get(cycle), tx.get(expense), tx.get(movement)]);
-    if (!counter.exists || !expenseRow.exists || priorMovement.exists || counter.get('tenantId') !== tenantId ||
+    const adjustment = db.collection('management_expenses').doc(`welfare_reversal_${original.id}`);
+    const [counter, expenseRow, priorMovement, priorAdjustment] = await Promise.all([tx.get(cycle), tx.get(expense), tx.get(movement), tx.get(adjustment)]);
+    if (!counter.exists || !expenseRow.exists || priorMovement.exists || priorAdjustment.exists || counter.get('tenantId') !== tenantId ||
       expenseRow.get('postingId') !== record.get('postingId') || counter.get('settledUGX') < amountUGX ||
       balance.get('tenantId') !== tenantId || balance.get('accountId') !== WELFARE_ACCOUNT_ID ||
       !Number.isSafeInteger(balance.get('balanceUGX')) || !Number.isSafeInteger(balance.get('balanceUGX') + amountUGX))
@@ -224,7 +227,12 @@ export const reverseWelfareExpense = hostedOperation(async request => {
       type: 'incoming', movementClass: 'expense_reversal', source: 'welfare_reversal',
       reference_number: requestId, postedBy: uid, date: dateNow(), createdAt: now, updatedAt: now });
     tx.update(cycle, { settledUGX: counter.get('settledUGX') - amountUGX, lastTransactionRef: movement.id, updatedAt: now });
-    tx.update(expense, { status: 'reversed', reversedBy: uid, reversedAt: now, reversalId: correction.id });
+    tx.update(expense, { reversedBy: uid, reversedAt: now, reversalId: correction.id });
+    tx.create(adjustment, { tenantId, branchId, employeeId, category: 'Staff Welfare',
+      accountingClassification: 'welfare_reversal', amount: amountUGX, amount_ugx: amountUGX,
+      status: 'paid', source: 'welfare_reversal', accountingDate: dateNow(),
+      originalExpenseId: expense.id, originalCycleYear: year, createdBy: uid,
+      createdAt: now, purpose: reason });
     tx.update(settlement, { status: 'reversed', reversalId: correction.id, reversedAt: now });
     tx.update(original, { status: 'reversed', reversalId: correction.id });
     tx.create(correction, { tenantId, branchId, employeeId, cycleYear: year, amountUGX, requestId,
