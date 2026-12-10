@@ -25,9 +25,9 @@ const action = 'min-h-11 rounded-xl bg-emerald-800 px-4 py-2 font-semibold text-
 const section = 'min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 space-y-3';
 
 export function WelfareManagementV3() {
-  const { profile, hasPermission } = useAuth();
+  const { profile, hasPermission, activeBranchId } = useAuth();
   const tenantId = profile?.tenantId || '';
-  const branchId = profile?.branch_id || profile?.default_branch_id || '';
+  const branchId = profile?.branch_id || profile?.default_branch_id || activeBranchId || '';
   const canOperate = hasPermission('finance', 'operate');
   const ceo = hasAnyRole(profile, ['owner', 'CEO', 'CEO / MD']);
   const [state, setState] = useState<Management | null>(null);
