@@ -143,7 +143,7 @@ try{browser=await chromium.launch({headless:true});
    if(tab==='Welfare Management'){
     await page.getByRole('heading',{name:'Employee Welfare Register'}).waitFor();
     await page.getByRole('heading',{name:'Welfare financial ledger'}).waitFor();
-    await page.getByText('Fixture Employee').first().waitFor();
+    await page.getByRole('button',{name:/Fixture Employee/}).last().waitFor();
     await page.getByText('UGX 300,000',{exact:true}).first().waitFor();
     assert.equal(await page.getByRole('button',{name:/Allocate|Recall|Utiliz/}).count(),0);
     await page.screenshot({path:path.join(output,`welfare-management-${width}.png`),fullPage:true});
