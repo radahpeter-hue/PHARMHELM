@@ -96,6 +96,12 @@ test('Welfare funding, entitlement, approval, settlement, reversal and direct-wr
     body: JSON.stringify({ fields: { balanceUGX: { integerValue: '1' } } }),
   });
   assert.equal(accountPatch.status, 403, await accountPatch.text());
+  const forgedExpense = await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/demo-pharmhelm-backend/databases/(default)/documents/management_expenses?documentId=welfare_forged`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${checker.idToken}` },
+    body: JSON.stringify({ fields: { tenantId: { stringValue: tenantId }, category: { stringValue: 'Miscellaneous' },
+      amount: { integerValue: '1' }, status: { stringValue: 'paid' } } }),
+  });
+  assert.equal(forgedExpense.status, 403, await forgedExpense.text());
 
   for (const collection of ['backend_idempotency', 'backend_financial_audit', 'finance_welfare_policies_v1',
     'finance_welfare_employee_cycles_v1', 'finance_welfare_requests_v1', 'finance_welfare_settlements_v1', 'finance_welfare_transfers_v1']) {
@@ -118,4 +124,19 @@ test('Welfare funding, entitlement, approval, settlement, reversal and direct-wr
   assert.equal(reduced.status, 200);
   assert.equal(reduced.data.result.settledUGX, 500000);
   assert.equal(reduced.data.result.remainingUGX, 0);
+  const bankId = `bank_${'a'.repeat(64)}`;
+  const bank = db.collection('finance_payment_accounts').doc(`${tenantId}_${bankId}`);
+  const mobile = db.collection('finance_payment_accounts').doc(`${tenantId}_system_mtn_mobile_money`);
+  await Promise.all([bank.set({ ...account(bankId, 300000), kind: 'bank' }),
+    mobile.set(account('system_mtn_mobile_money', 200000)),
+    db.collection('finance_portfolios_v1').doc(`${tenantId}__${bankId}`).set(portfolio(bankId))]);
+  assert.equal((await invoke('transferWelfare', { sourceAccountId: bankId, destinationAccountId: 'custom_welfare',
+    amountUGX: 100000, reference: 'bank-fund', key: 'bank-fund' })).status, 200);
+  assert.equal((await invoke('transferWelfare', { sourceAccountId: 'system_mtn_mobile_money', destinationAccountId: 'custom_welfare',
+    amountUGX: 50000, reference: 'mobile-fund', key: 'mobile-fund' })).status, 200);
+  assert.equal((await invoke('transferWelfare', { sourceAccountId: 'custom_welfare', destinationAccountId: bankId,
+    amountUGX: 100000, reference: 'bank-return', key: 'bank-return' })).status, 200);
+  assert.equal((await welfare.get()).get('balanceUGX'), 450000);
+  assert.equal((await bank.get()).get('balanceUGX'), 300000);
+  assert.equal((await mobile.get()).get('balanceUGX'), 150000);
 });
