@@ -282,8 +282,9 @@ export const getWelfareManagement = hostedOperation(async request => {
   const db = adminDb();
   const actor = await authFinance(db, uid, tenantId, branchId);
   const global = [actor.role, ...actor.secondaryRoles].some(role => ['owner', 'CEO', 'CEO / MD'].includes(role));
-  const [policy, account, employees, accounts, requests, transfers, settlements, reversals, ledger] = await Promise.all([
-    policyRef(db, tenantId).get(), db.collection('finance_payment_accounts').doc(`${tenantId}_${WELFARE_ACCOUNT_ID}`).get(),
+  const [policy, policyHistory, account, employees, accounts, requests, transfers, settlements, reversals, ledger] = await Promise.all([
+    policyRef(db, tenantId).get(), db.collection('finance_welfare_policy_history_v1').where('tenantId', '==', tenantId).get(),
+    db.collection('finance_payment_accounts').doc(`${tenantId}_${WELFARE_ACCOUNT_ID}`).get(),
     db.collection('staff').where('tenantId', '==', tenantId).get(),
     db.collection('finance_payment_accounts').where('tenantId', '==', tenantId).get(),
     db.collection('finance_welfare_requests_v1').where('tenantId', '==', tenantId).get(),
@@ -299,7 +300,11 @@ export const getWelfareManagement = hostedOperation(async request => {
   const limit = policy.exists && Number.isSafeInteger(policy.get('annualLimitUGX')) ? policy.get('annualLimitUGX') as number : 0;
   return {
     year: currentYear, policy: policy.exists ? { annualLimitUGX: limit, status: policy.get('status') as string,
-      revision: policy.get('revision') as number } : null,
+      revision: policy.get('revision') as number, cycleStart: policy.get('cycleStart') as string, cycleEnd: policy.get('cycleEnd') as string,
+      updatedBy: policy.get('updatedBy') as string } : null,
+    policyHistory: policyHistory.docs.map(row => ({ revision: row.get('revision') as number, annualLimitUGX: row.get('annualLimitUGX') as number,
+      status: row.get('status') as string, updatedBy: row.get('updatedBy') as string,
+      updatedAt: row.get('updatedAt')?.toDate()?.toISOString() as string || '' })).sort((a,b) => b.revision - a.revision),
     account: account.exists && account.get('initialized') === true ? { accountId: WELFARE_ACCOUNT_ID,
       balanceUGX: account.get('balanceUGX') as number, openingBalanceUGX: account.get('openingBalanceUGX') as number } : null,
     accounts: accounts.docs.filter(row => row.get('initialized') === true && row.get('accountId') !== WELFARE_ACCOUNT_ID

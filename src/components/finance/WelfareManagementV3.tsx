@@ -44,6 +44,7 @@ export function WelfareManagementV3() {
   const [opening, setOpening] = useState('0');
   const [openingReference, setOpeningReference] = useState('');
   const [search, setSearch] = useState('');
+  const [branchFilter, setBranchFilter] = useState('');
   const [cycle, setCycle] = useState<number | null>(null);
   const [detail, setDetail] = useState<{
     annualLimitUGX: number; settledUGX: number; remainingUGX: number;
@@ -90,7 +91,7 @@ export function WelfareManagementV3() {
       openingBalanceUGX: Number(opening), reconciliationReference: openingReference });
   };
   if (!tenantId || !branchId) return <p role="alert">Assigned branch and tenant are required.</p>;
-  const employees = state?.employees.filter(e => `${e.name} ${e.id} ${e.branchId}`.toLowerCase().includes(search.toLowerCase())) || [];
+  const employees = state?.employees.filter(e => (!branchFilter || e.branchId === branchFilter) && `${e.name} ${e.id} ${e.branchId}`.toLowerCase().includes(search.toLowerCase())) || [];
   const selected = state?.employees.find(e => e.id === employeeId);
   const funding = state?.transfers.filter(t => t.destinationAccountId === accountId).reduce((n, t) => n + t.amountUGX, 0) || 0;
   const outgoing = state?.transfers.filter(t => t.sourceAccountId === accountId).reduce((n, t) => n + t.amountUGX, 0) || 0;
@@ -151,7 +152,8 @@ export function WelfareManagementV3() {
         {canOperate && r.status === 'approved' && <button className={action} disabled={busy} onClick={() => void execute(() => request('settleWelfareExpense', { requestId: r.id, key: r.id }), 'Welfare expenditure settled.')}>Settle</button>}
         {canOperate && r.status === 'settled' && <button className="min-h-11 rounded-xl border px-3" disabled={busy} onClick={() => { const reason = window.prompt('Reason for financial reversal'); if (reason) void execute(() => request('reverseWelfareExpense', { requestId: r.id, reason }), 'Welfare expenditure reversed.'); }}>Reverse</button>}</div></div>)}
         {!state.requests.length && <p className="text-sm text-zinc-600">No expenditure requests.</p>}</div></section>
-      <section className={section}><h3 className="font-bold">Employee Welfare Register</h3><input className={field} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, ID or branch" />
+      <section className={section}><h3 className="font-bold">Employee Welfare Register</h3><div className="grid gap-2 sm:grid-cols-2"><input className={field} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, ID or branch" />
+        <select className={field} aria-label="Filter employee branch" value={branchFilter} onChange={e => setBranchFilter(e.target.value)}><option value="">All authorized branches</option>{[...new Set(state.employees.map(e => e.branchId))].sort().map(id => <option key={id} value={id}>{id}</option>)}</select></div>
         <div className="grid gap-2 sm:grid-cols-2">{employees.map(e => <button key={e.id} className="rounded-xl border p-3 text-left text-sm" onClick={async () => {
           try { setDetail(await request('getWelfareSnapshot', { employeeId: e.id, cycleYear: cycle || state.year }) as typeof detail); setEmployeeId(e.id); }
           catch (failure) { setError(failure instanceof Error ? failure.message : 'History unavailable'); }

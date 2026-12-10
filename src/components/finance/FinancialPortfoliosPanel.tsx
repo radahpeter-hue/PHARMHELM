@@ -170,7 +170,7 @@ function TreasuryWorkspace(){
    </div>
   </>:<>
    {workspace==='credit'?<>{credit.error?<p role="alert">{credit.error}</p>:credit.data?<CreditReceivablesLedger data={credit.data} branches={branches}
-    historyReady={!!credit.historyReady} evidenceIncomplete={!!credit.evidencePending||!!credit.evidenceError?.length}/>:<p>Loading receivables…</p>}</>:workspace==='welfare'?<div key={'welfare-'+refresh}><TreasuryWelfareRecords evidence={welfareEvidence}/></div>:<>
+    historyReady={!!credit.historyReady} evidenceIncomplete={!!credit.evidencePending||!!credit.evidenceError?.length}/>:<p>Loading receivables…</p>}</>:workspace==='welfare'?<div key={'welfare-'+refresh} className="space-y-4"><div className={surface}><h3 className="font-semibold">Authoritative Welfare Fund balance</h3><p className="mt-2 text-xl font-bold">{money(current?.balanceUGX??null)}</p><p className="mt-2 text-sm">Welfare funding, settlement and transfers use the trusted backend. The records below are historical legacy evidence.</p></div><TreasuryWelfareRecords evidence={welfareEvidence}/></div>:<>
     {bankRoot&&<nav aria-label="Bank portfolio views" className="flex flex-wrap gap-2 border-b border-zinc-200">
      {['Unified Ledger','Bank Accounts',...(canRegister?['Account Management']:[]),'Reconciliations','Audit Trail'].map(tab=><button key={tab} aria-pressed={bankTab===tab} onClick={()=>setBankTab(tab)} className={`min-h-11 border-b-2 px-3 text-sm font-semibold ${bankTab===tab?'border-emerald-700 text-emerald-800':'border-transparent text-zinc-600'}`}>{tab}</button>)}
     </nav>}

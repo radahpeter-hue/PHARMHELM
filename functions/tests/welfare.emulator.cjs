@@ -139,4 +139,26 @@ test('Welfare funding, entitlement, approval, settlement, reversal and direct-wr
   assert.equal((await welfare.get()).get('balanceUGX'), 450000);
   assert.equal((await bank.get()).get('balanceUGX'), 300000);
   assert.equal((await mobile.get()).get('balanceUGX'), 150000);
+  const workerC = await register('Dispenser');
+  const approve = async (requestId, workerId, amountUGX) => {
+    assert.equal((await invoke('requestWelfareExpense', { requestId, employeeId: workerId,
+      amountUGX, purpose: 'Concurrent medical support' })).status, 200);
+    assert.equal((await invoke('approveWelfareExpense', { requestId }, checker)).status, 200);
+  };
+  await approve('c-one', workerC.uid, 70000);
+  await approve('c-two', workerC.uid, 70000);
+  const entitlementRace = await Promise.all(['c-one', 'c-two'].map(requestId =>
+    invoke('settleWelfareExpense', { requestId, key: requestId })));
+  assert.deepEqual(entitlementRace.map(row => row.status).sort(), [200, 400]);
+  assert.equal((await invoke('getWelfareSnapshot', { employeeId: workerC.uid }, checker)).data.result.settledUGX, 70000);
+  assert.equal((await welfare.get()).get('balanceUGX'), 380000);
+  assert.equal((await invoke('transferWelfare', { sourceAccountId: 'custom_welfare', destinationAccountId: 'custom_source',
+    amountUGX: 280000, reference: 'drain-fund', key: 'drain-fund' })).status, 200);
+  const [workerD, workerE] = await Promise.all([register('Dispenser'), register('Dispenser')]);
+  await approve('d-one', workerD.uid, 70000);
+  await approve('e-one', workerE.uid, 70000);
+  const balanceRace = await Promise.all(['d-one', 'e-one'].map(requestId =>
+    invoke('settleWelfareExpense', { requestId, key: requestId })));
+  assert.deepEqual(balanceRace.map(row => row.status).sort(), [200, 400]);
+  assert.equal((await welfare.get()).get('balanceUGX'), 30000);
 });

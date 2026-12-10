@@ -10,13 +10,14 @@ export function WelfarePolicySettings() {
   const [limit, setLimit] = useState('');
   const [status, setStatus] = useState('active');
   const [current, setCurrent] = useState<{ annualLimitUGX: number; status: string; revision: number } | null>(null);
+  const [history, setHistory] = useState<Array<{ revision: number; annualLimitUGX: number; status: string; updatedBy: string; updatedAt: string }>>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!allowed || !tenantId || !branchId) return;
     let live = true;
-    callBackend<{ tenantId: string; branchId: string }, { policy: typeof current }>('getWelfareManagement', { tenantId, branchId })
-      .then(row => { if (live) setCurrent(row.policy); }).catch(() => { if (live) setMessage('Welfare policy is unavailable.'); });
+    callBackend<{ tenantId: string; branchId: string }, { policy: typeof current; policyHistory: typeof history }>('getWelfareManagement', { tenantId, branchId })
+      .then(row => { if (live) { setCurrent(row.policy); setHistory(row.policyHistory); } }).catch(() => { if (live) setMessage('Welfare policy is unavailable.'); });
     return () => { live = false; };
   }, [allowed, tenantId, branchId]);
   if (!allowed) return null;
@@ -25,7 +26,8 @@ export function WelfarePolicySettings() {
     setBusy(true); setMessage('');
     try {
       await callBackend('configureWelfarePolicy', { tenantId, branchId, annualLimitUGX: Number(limit), status, key: crypto.randomUUID() });
-      setCurrent({ annualLimitUGX: Number(limit), status, revision: (current?.revision || 0) + 1 });
+      const updated = await callBackend<{ tenantId: string; branchId: string }, { policy: typeof current; policyHistory: typeof history }>('getWelfareManagement', { tenantId, branchId });
+      setCurrent(updated.policy); setHistory(updated.policyHistory);
       setMessage('Organization Welfare policy saved. Historical settled expenditure remains intact.');
     } catch (failure) { setMessage(failure instanceof Error ? failure.message : 'Unable to save Welfare policy.'); }
     finally { setBusy(false); }
@@ -38,5 +40,8 @@ export function WelfarePolicySettings() {
         <option value="active">Active</option><option value="suspended">Suspend new settlements</option></select></label></div>
     <button disabled={busy} className="mt-3 min-h-11 rounded-xl bg-emerald-800 px-4 font-semibold text-white">Save Welfare policy</button>
     {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+    <div className="mt-5 space-y-2"><h4 className="font-semibold">Policy change history</h4>
+      {history.map(row => <p key={row.revision} className="break-words border-t pt-2 text-sm">Revision {row.revision} · UGX {row.annualLimitUGX.toLocaleString()} · {row.status} · {row.updatedAt} · Officer {row.updatedBy}</p>)}
+      {!history.length && <p className="text-sm text-zinc-600">No recorded changes.</p>}</div>
   </form>;
 }
