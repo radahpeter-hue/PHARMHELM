@@ -20,6 +20,7 @@ const portfolios=[{id:custom,tenantId:'test',name:'Equipment Reserve',classifica
 portfolios.push({...portfolios[1],id:secondBank,name:'Fixture Bank Two',bankAccountReference:'987654321'});
 const records={branches:[{id:'masaka',tenantId:'test',name:'Masaka'}],credit_receivables:[{id:'credit1',tenantId:'test',client_name:'Fixture Institution',branch_id:'masaka',receipt_id:'sale1',amount_ugx:9000,outstanding_ugx:6000,created_at:day,status:'outstanding'}],cashTransfers:[],sales:[],welfareAllocations:[{id:'funding1',tenantId:'test',amount:1000,notes:'Fixture welfare allocation',created_at:day}],welfare:[{id:'benefit1',tenantId:'test',amount:200,type:'Fixture benefit',date:day}]};
 const stubs={
+ backend:`export async function callBackend(name){if(name!=='getWelfareManagement')throw Error('Read-only Welfare fixture');return {year:2026,policy:{annualLimitUGX:500000,status:'active',revision:1},account:{balanceUGX:300000,openingBalanceUGX:0},accounts:[],employees:[{id:'employee-a',name:'Fixture Employee',branchId:'masaka',settledUGX:200000,remainingUGX:300000}],requests:[],transfers:[{id:'fund',sourceAccountId:'custom_source',destinationAccountId:'custom_welfare',amountUGX:1000000,reference:'fund'}],settlements:[{id:'settle',employeeId:'employee-a',amountUGX:200000,status:'settled',requestId:'request-a',cycleYear:2026}],reversals:[],ledger:[{id:'posting',amountUGX:200000,deltaUGX:-200000,type:'expense',reference:'request-a',date:'2026-12-10',postedBy:'ceo'}]};}`,
  auth:`export const useAuth=()=>({profile:{tenantId:'test',uid:'ceo',role:window.__mode==='viewer'?'Finance Head':'owner'},activeBranchId:'masaka',hasPermission:(_m,p)=>window.__mode!=='denied'&&(p==='view'||window.__mode!=='viewer')});`,
  firebase:'export const db={},auth={},storage={};',
  tenant:'export const useTenant=()=>({tenant:{id:"test",name:"Fixture organisation"}});',
@@ -58,7 +59,7 @@ export const loadAuthoritativePortfolioLedger=async account=>({account,openingBa
 await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {CashAndBanking} from './src/pages/finance/management/CashAndBanking';import Finance from './src/pages/Finance';import {TreasuryAccountControls} from './src/components/finance/TreasuryAccountControls';
 function Lifecycle(){const [p,setP]=React.useState({id:'fixture_unused',tenantId:'test',name:'Fixture fund',origin:'custom',supportsChildAccounts:false,status:window.__mode==='lifecycle-unused'?'inactive':'active'});const account=window.__mode==='lifecycle-unused'?undefined:{id:'test_fixture_unused',accountId:'fixture_unused',tenantId:'test',kind:'bank',initialized:true,balanceUGX:window.__mode==='lifecycle-nonzero'?100:0};return <TreasuryAccountControls portfolio={p} account={account} accounts={[]} actorId="ceo" onChanged={()=>{if(window.__lifecyclePortfolio)setP(window.__lifecyclePortfolio);}}/>;}
 createRoot(document.getElementById('root')).render(<main className="min-h-screen bg-zinc-50 p-3 sm:p-6">{window.__mode?.startsWith("lifecycle")?<Lifecycle/>:location.search.includes("finance")?<Finance/>:<CashAndBanking/>}</main>);`,loader:'tsx',resolveDir:process.cwd()},bundle:true,format:'iife',outfile:path.join(output,'app.js'),plugins:[{name:'isolated-portfolio',setup(b){
-for(const [filter,key] of [[/AuthContext$/,'auth'],[/TenantContext$/,'tenant'],[/services\/firestore$/,'service'],[/\/firebase$/,'firebase'],[/portfolioFirestore$/,'registry'],[/authoritativePortfolioLedger$/,'ledger'],[/^firebase\/firestore$/,'sdk']])b.onResolve({filter},()=>({path:key,namespace:'stub'}));
+for(const [filter,key] of [[/AuthContext$/,'auth'],[/TenantContext$/,'tenant'],[/services\/firestore$/,'service'],[/\/firebase$/,'firebase'],[/portfolioFirestore$/,'registry'],[/authoritativePortfolioLedger$/,'ledger'],[/services\/backendCallable$/,'backend'],[/^firebase\/firestore$/,'sdk']])b.onResolve({filter},()=>({path:key,namespace:'stub'}));
 b.onLoad({filter:/.*/,namespace:'stub'},args=>({contents:stubs[args.path],loader:'js',resolveDir:process.cwd()}));}}]});
 const css=(await readdir('dist/assets')).find(n=>n.endsWith('.css'));
 await writeFile(path.join(output,'style.css'),(await readFile(path.join('dist/assets',css),'utf8')).replace(/@import"[^"]*";/g,''));
@@ -140,8 +141,11 @@ try{browser=await chromium.launch({headless:true});
    await page.getByRole('heading',{name:title,exact:true}).waitFor();
    assert.ok(await page.locator('body').evaluate(e=>e.scrollWidth<=innerWidth+1),`Finance navigation overflow at ${width}px`);
    if(tab==='Welfare Management'){
-    await page.getByRole('cell',{name:/Fixture welfare allocation/}).waitFor();
-    assert.equal(await page.getByRole('button',{name:/Fund|Allocate|Recall|Utiliz|Transfer Out/}).count(),0);
+    await page.getByRole('heading',{name:'Employee Welfare Register'}).waitFor();
+    await page.getByRole('heading',{name:'Welfare financial ledger'}).waitFor();
+    await page.getByText('Fixture Employee').first().waitFor();
+    await page.getByText('UGX 300,000',{exact:true}).first().waitFor();
+    assert.equal(await page.getByRole('button',{name:/Allocate|Recall|Utiliz/}).count(),0);
     await page.screenshot({path:path.join(output,`welfare-management-${width}.png`),fullPage:true});
    }
   }
